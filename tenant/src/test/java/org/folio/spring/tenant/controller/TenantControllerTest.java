@@ -24,7 +24,6 @@ import static org.folio.spring.test.mock.MockMvcRequest.buildArguments2;
 import static org.folio.spring.test.mock.MockMvcRequest.invokeRequestBuilder;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.lenient;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -66,7 +65,7 @@ class TenantControllerTest {
   @ParameterizedTest
   @MethodSource("provideHeadersBodyStatusForCreate")
   void createPostWorksTest(HttpHeaders headers, String contentType, String accept, MediaType mediaType, MultiValueMap<String, String> parameters, String body, int status) throws Exception {
-    lenient().doNothing().when(hibernateSchemaService).createTenant(anyString());
+    lenient().doNothing().when(hibernateSchemaService).createTenant();
 
     MockHttpServletRequestBuilder request = appendHeaders(post(PATH), headers, contentType, accept);
 
@@ -91,7 +90,7 @@ class TenantControllerTest {
   @ParameterizedTest
   @MethodSource("provideHeadersBodyStatusForDelete")
   void deletePostWorksTest(HttpHeaders headers, String contentType, String accept, MediaType mediaType, MultiValueMap<String, String> parameters, String body, int status) throws Exception {
-    lenient().doNothing().when(hibernateSchemaService).createTenant(anyString());
+    lenient().doNothing().when(hibernateSchemaService).createTenant();
 
     MockHttpServletRequestBuilder request = appendHeaders(delete(PATH), headers, contentType, accept);
 

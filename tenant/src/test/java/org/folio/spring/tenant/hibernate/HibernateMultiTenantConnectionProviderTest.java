@@ -5,7 +5,6 @@ import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.argThat;
-import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -16,10 +15,8 @@ import java.lang.reflect.Method;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.sql.Statement;
-
 import javax.sql.DataSource;
-
-import org.folio.spring.tenant.service.SchemaService;
+import org.folio.spring.tenant.provider.MultiTenantSchemaConnectionProvider;
 import org.hibernate.HibernateException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -44,13 +41,10 @@ public class HibernateMultiTenantConnectionProviderTest {
   private static final SQLException SQL_EXC = new SQLException("failure");
 
   @Mock
-  private SchemaService schemaService;
-
-  @Mock
   private DataSource dataSource;
 
   @InjectMocks
-  private HibernateMultiTenantConnectionProvider hibernateMultiTenantConnectionProvider;
+  private MultiTenantSchemaConnectionProvider hibernateMultiTenantConnectionProvider;
 
   @Mock
   private Connection connection;
@@ -60,7 +54,6 @@ public class HibernateMultiTenantConnectionProviderTest {
 
   @BeforeEach
   void beforeEach() throws SQLException {
-    lenient().when(schemaService.getSchema(eq(TENANT))).thenReturn(SCHEMA);
     lenient().when(dataSource.getConnection()).thenReturn(connection);
     lenient().when(connection.createStatement()).thenReturn(statement);
 
@@ -141,7 +134,7 @@ public class HibernateMultiTenantConnectionProviderTest {
     when(statement.execute(any())).thenReturn(Boolean.TRUE);
     setField(hibernateMultiTenantConnectionProvider, PLATFORM, PLATFORM_H2);
 
-    final Method method = HibernateMultiTenantConnectionProvider.class.getDeclaredMethod("connectionPlatformSelectSchema", String.class, Connection.class);
+    final Method method = MultiTenantSchemaConnectionProvider.class.getDeclaredMethod("connectionPlatformSelectSchema", String.class, Connection.class);
     method.setAccessible(true);
     method.invoke(hibernateMultiTenantConnectionProvider, TENANT, connection);
 
@@ -158,7 +151,7 @@ public class HibernateMultiTenantConnectionProviderTest {
     when(statement.execute(any())).thenReturn(Boolean.TRUE);
     setField(hibernateMultiTenantConnectionProvider, PLATFORM, PLATFORM_POSTGRES);
 
-    final Method method = HibernateMultiTenantConnectionProvider.class.getDeclaredMethod("connectionPlatformSelectSchema", String.class, Connection.class);
+    final Method method = MultiTenantSchemaConnectionProvider.class.getDeclaredMethod("connectionPlatformSelectSchema", String.class, Connection.class);
     method.setAccessible(true);
     method.invoke(hibernateMultiTenantConnectionProvider, TENANT, connection);
 
@@ -174,7 +167,7 @@ public class HibernateMultiTenantConnectionProviderTest {
 
     setField(hibernateMultiTenantConnectionProvider, PLATFORM, "UNKNOWN");
 
-    final Method method = HibernateMultiTenantConnectionProvider.class.getDeclaredMethod("connectionPlatformSelectSchema", String.class, Connection.class);
+    final Method method = MultiTenantSchemaConnectionProvider.class.getDeclaredMethod("connectionPlatformSelectSchema", String.class, Connection.class);
     method.setAccessible(true);
 
     InvocationTargetException exception = assertThrows(InvocationTargetException.class, () -> {

@@ -8,6 +8,7 @@ import org.springframework.web.context.request.NativeWebRequest;
 import org.springframework.web.method.support.HandlerMethodArgumentResolver;
 import org.springframework.web.method.support.ModelAndViewContainer;
 
+// TODO: remove this now that this is handled elsewhere?
 public final class TenantHeaderResolver implements HandlerMethodArgumentResolver {
 
   private final String tenantHeaderName;

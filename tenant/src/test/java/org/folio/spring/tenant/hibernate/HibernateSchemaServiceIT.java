@@ -5,47 +5,48 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import org.folio.spring.tenant.exception.TenantAlreadyExistsException;
 import org.folio.spring.tenant.exception.TenantDoesNotExistsException;
+import org.folio.spring.tenant.storage.ThreadLocalStorage;
 import org.junit.jupiter.api.Test;
+import org.mockito.MockedStatic;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 
 @SpringBootTest
 class HibernateSchemaServiceIT {
 
+  private MockedStatic<ThreadLocalStorage> threadLocalStorage;
+
   @Autowired
   private HibernateSchemaService hibernateSchemaService;
 
   @Test
   void testCreateAndDelete() {
-    assertDoesNotThrow(() -> hibernateSchemaService.createTenant("a"));
-    assertDoesNotThrow(() -> hibernateSchemaService.deleteTenant("a"));
+    threadLocalStorage.when(ThreadLocalStorage::getTenant).then(invocation -> "a");
+
+    assertDoesNotThrow(() -> hibernateSchemaService.createTenant());
+    assertDoesNotThrow(() -> hibernateSchemaService.deleteTenant());
   }
 
   @Test
-  void testCreateAlreadyExists() throws Exception {
-    assertDoesNotThrow(() -> hibernateSchemaService.createTenant("a"));
-    assertThrows(TenantAlreadyExistsException.class, () -> hibernateSchemaService.createTenant("a"));
+  void testCreateAlreadyExists() {
+    threadLocalStorage.when(ThreadLocalStorage::getTenant).then(invocation -> "a");
 
-    assertDoesNotThrow(() -> hibernateSchemaService.createTenant("b"));
-    assertThrows(TenantAlreadyExistsException.class, () -> hibernateSchemaService.createTenant("b"));
+    assertDoesNotThrow(() -> hibernateSchemaService.createTenant());
+    assertThrows(TenantAlreadyExistsException.class, () -> hibernateSchemaService.createTenant());
 
-    assertDoesNotThrow(() -> hibernateSchemaService.deleteTenant("b"));
-    assertDoesNotThrow(() -> hibernateSchemaService.deleteTenant("a"));
+    assertDoesNotThrow(() -> hibernateSchemaService.deleteTenant());
   }
 
   @Test
-  void testDeleteDoesNotExists() throws Exception {
-    assertDoesNotThrow(() -> hibernateSchemaService.createTenant("a"));
-    assertThrows(TenantAlreadyExistsException.class, () -> hibernateSchemaService.createTenant("a"));
+  void testDeleteDoesNotExists() {
+    threadLocalStorage.when(ThreadLocalStorage::getTenant).then(invocation -> "a");
 
-    assertDoesNotThrow(() -> hibernateSchemaService.createTenant("b"));
-    assertThrows(TenantAlreadyExistsException.class, () -> hibernateSchemaService.createTenant("b"));
+    assertDoesNotThrow(() -> hibernateSchemaService.createTenant());
+    assertThrows(TenantAlreadyExistsException.class, () -> hibernateSchemaService.createTenant());
 
-    assertDoesNotThrow(() -> hibernateSchemaService.deleteTenant("b"));
-    assertDoesNotThrow(() -> hibernateSchemaService.deleteTenant("a"));
+    assertDoesNotThrow(() -> hibernateSchemaService.deleteTenant());
 
-    assertThrows(TenantDoesNotExistsException.class, () -> hibernateSchemaService.deleteTenant("b"));
-    assertThrows(TenantDoesNotExistsException.class, () -> hibernateSchemaService.deleteTenant("a"));
+    assertThrows(TenantDoesNotExistsException.class, () -> hibernateSchemaService.deleteTenant());
   }
 
 }

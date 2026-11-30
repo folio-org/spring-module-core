@@ -8,8 +8,10 @@ import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.withSettings;
 import static org.mockito.quality.Strictness.LENIENT;
 
+import jakarta.servlet.http.HttpServletRequest;
 import org.folio.spring.tenant.config.TenantConfig;
 import org.folio.spring.tenant.exception.NoTenantHeaderException;
+import org.folio.spring.tenant.resolver.TenantIdentifierResolver;
 import org.folio.spring.tenant.storage.ThreadLocalStorage;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -21,8 +23,6 @@ import org.mockito.MockedStatic;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.web.context.request.RequestContextHolder;
 import org.springframework.web.context.request.ServletRequestAttributes;
-
-import jakarta.servlet.http.HttpServletRequest;
 
 @ExtendWith(MockitoExtension.class)
 public class HibernateTenantIdentifierResolverTest {
@@ -41,7 +41,7 @@ public class HibernateTenantIdentifierResolverTest {
   private TenantConfig tenantConfig;
 
   @InjectMocks
-  private HibernateTenantIdentifierResolver tenantIdentifierResolver;
+  private TenantIdentifierResolver tenantIdentifierResolver;
 
   @Mock
   private ServletRequestAttributes servletRequestAttributes;
@@ -62,15 +62,6 @@ public class HibernateTenantIdentifierResolverTest {
   void afterEach() {
     threadLocalStorage.close();
     requestContextHolder.close();
-  }
-
-  @Test
-  void testUnloadWorks() {
-    threadLocalStorage.when(ThreadLocalStorage::unload).then(invocation -> null);
-
-    tenantIdentifierResolver.unload();
-
-    threadLocalStorage.verify(ThreadLocalStorage::unload);
   }
 
   @Test

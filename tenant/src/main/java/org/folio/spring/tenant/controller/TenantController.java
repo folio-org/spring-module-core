@@ -6,7 +6,6 @@ import static org.springframework.http.HttpStatus.NO_CONTENT;
 
 import java.io.IOException;
 import java.sql.SQLException;
-import org.folio.spring.tenant.annotation.TenantHeader;
 import org.folio.spring.tenant.hibernate.HibernateSchemaService;
 import org.folio.spring.tenant.model.request.TenantAttributes;
 import org.springframework.http.MediaType;
@@ -23,7 +22,7 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/_/tenant")
 public class TenantController {
 
-  private HibernateSchemaService hibernateSchemaService;
+  private final HibernateSchemaService hibernateSchemaService;
 
   /**
    * Initializer.
@@ -37,7 +36,6 @@ public class TenantController {
 
   @PostMapping
   public ResponseEntity<String> create(
-    @TenantHeader String tenant,
     @RequestBody @Validated TenantAttributes attributes,
     @RequestHeader(required = false) String accept
   ) throws SQLException, IOException {
@@ -45,20 +43,19 @@ public class TenantController {
       return ResponseEntity.status(406).build();
     }
 
-    hibernateSchemaService.createTenant(tenant);
+    hibernateSchemaService.createTenant();
     return new ResponseEntity<>("Success", CREATED);
   }
 
   @DeleteMapping
   public ResponseEntity<Void> delete(
-    @TenantHeader String tenant,
     @RequestHeader(required = false) String accept
   ) throws SQLException {
     if (unsupportedAccept(accept, MediaType.TEXT_PLAIN)) {
       return ResponseEntity.status(406).build();
     }
 
-    hibernateSchemaService.deleteTenant(tenant);
+    hibernateSchemaService.deleteTenant();
     return new ResponseEntity<>(NO_CONTENT);
   }
 

@@ -63,7 +63,7 @@ class TenantControllerAdviceTest {
   @ParameterizedTest
   @MethodSource("provideExceptionsToMatch")
   void exceptionsThrownTest(Exception exception, String simpleName, int status) throws Exception {
-    when(tenantController.create(any(), any(), anyString())).thenThrow(exception);
+    when(tenantController.create(any(), anyString())).thenThrow(exception);
 
     MockHttpServletRequestBuilder request = appendHeaders(post(PATH), OKAPI_HEAD, APP_JSON, APP_JSON);
 

@@ -8,6 +8,7 @@ import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 
 /**
  * Tenant configuration.
+ * TODO: Remove this entire class as this is now handled elsewhere?
  */
 @Configuration
 public class TenantResolverWebMvcConfig implements WebMvcConfigurer {

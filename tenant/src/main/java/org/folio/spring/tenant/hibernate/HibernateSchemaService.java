@@ -18,19 +18,22 @@ import java.util.List;
 import java.util.Map;
 import org.apache.commons.io.FileUtils;
 import org.apache.commons.io.IOUtils;
+import org.folio.spring.tenant.config.JpaPropertiesHibernateConfig;
 import org.folio.spring.tenant.config.TenantConfig;
 import org.folio.spring.tenant.exception.TenantAlreadyExistsException;
 import org.folio.spring.tenant.exception.TenantDoesNotExistsException;
-import org.folio.spring.tenant.service.SchemaService;
 import org.folio.spring.tenant.service.SqlTemplateService;
+import org.folio.spring.tenant.storage.ThreadLocalStorage;
+import org.folio.spring.tenant.utility.SchemaUtility;
 import org.hibernate.boot.MetadataSources;
 import org.hibernate.boot.registry.StandardServiceRegistry;
 import org.hibernate.boot.registry.StandardServiceRegistryBuilder;
 import org.hibernate.boot.spi.MetadataImplementor;
 import org.hibernate.tool.hbm2ddl.SchemaExport;
 import org.hibernate.tool.schema.TargetType;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.InitializingBean;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.config.BeanDefinition;
 import org.springframework.boot.hibernate.autoconfigure.HibernateProperties;
 import org.springframework.boot.jdbc.autoconfigure.DataSourceProperties;
@@ -44,77 +47,129 @@ import org.springframework.stereotype.Service;
 @Service("hibernateSchemaService")
 public class HibernateSchemaService implements InitializingBean {
 
-  private final static String CONNECTION_DRIVER_CLASS = "connection.driver_class";
-  private final static String DIALECT = "dialect";
-  private final static String DATABASE_PLATFORM = "database-platform";
-  private final static String HIBERNATE_DEFAULT_SCHEMA = "hibernate.default_schema";
-  private final static String HIBERNATE_DDLAUTO = "hibernate.ddl-auto";
-  private final static String HIBERNATE_CONNECTION_URL = "hibernate.connection.url";
-  private final static String HIBERNATE_CONNECTION_DRIVER_CLASS = "hibernate.connection.driver_class";
-  private final static String HIBERNATE_CONNECTION_USERNAME = "hibernate.connection.username";
-  private final static String HIBERNATE_CONNECTION_PASSWORD = "hibernate.connection.password";
-  private final static String HIBERNATE_HBM2DDL_AUTO = "hibernate.hbm2ddl.auto";
-  private final static String HIBERNATE_JDBC_LOB_NON_CONTEXTUAL_CREATION = "hibernate.jdbc.lob.non_contextual_creation";
-  private final static String HIBERNATE_OPENINVIEW = "hibernate.open-in-view";
-  private final static String HIBERNATE_SHOWSQL = "hibernate.show-sql";
+  private static final Logger LOG = LoggerFactory.getLogger(HibernateSchemaService.class);
 
-  private final List<String> domainPackages = new ArrayList<String>();
+  private static final String CONNECTION_DRIVER_CLASS = "connection.driver_class";
+  private static final String DIALECT = "dialect";
+  private static final String DATABASE_PLATFORM = "database-platform";
+  private static final String HIBERNATE_DEFAULT_SCHEMA = "hibernate.default_schema";
+  private static final String HIBERNATE_DDLAUTO = "hibernate.ddl-auto";
+  private static final String HIBERNATE_CONNECTION_URL = "hibernate.connection.url";
+  private static final String HIBERNATE_CONNECTION_DRIVER_CLASS = "hibernate.connection.driver_class";
+  private static final String HIBERNATE_CONNECTION_USERNAME = "hibernate.connection.username";
+  private static final String HIBERNATE_CONNECTION_PASSWORD = "hibernate.connection.password";
+  private static final String HIBERNATE_HBM2DDL_AUTO = "hibernate.hbm2ddl.auto";
+  private static final String HIBERNATE_JDBC_LOB_NON_CONTEXTUAL_CREATION = "hibernate.jdbc.lob.non_contextual_creation";
+  private static final String HIBERNATE_OPENINVIEW = "hibernate.open-in-view";
+  private static final String HIBERNATE_SHOWSQL = "hibernate.show-sql";
 
-  @Autowired
-  private SchemaService schemaService;
+  private final DataSourceProperties dataSourceProperties;
 
-  @Autowired
-  private TenantConfig tenantProperties;
+  private final List<String> domainPackages;
 
-  @Autowired
-  private SqlTemplateService sqlTemplateService;
+  private final HibernateProperties hibernateProperties;
 
-  @Autowired
-  private DataSourceProperties dataSourceProperties;
+  private final List<HibernateTenantInit> hibernateTenantInitializations;
 
-  @Autowired
-  private JpaProperties jpaProperties;
+  private final JpaProperties jpaProperties;
 
-  @Autowired
-  private HibernateProperties hibernateProperties;
+  private final JpaPropertiesHibernateConfig jpaPropertiesHibernateConfig;
 
-  @Autowired
-  private ResourceLoader resourceLoader;
+  private final ResourceLoader resourceLoader;
 
-  @Autowired(required = false)
-  private List<HibernateTenantInit> hibernateTenantInitializations = new ArrayList<>();
+  private final SqlTemplateService sqlTemplateService;
 
-  HibernateSchemaService() {
-    
+  private final TenantConfig tenantProperties;
+
+  /**
+   * Initializer.
+   *
+   * @param dataSourceProperties           The data source properties.
+   * @param hibernateProperties            The hibernate properties.
+   * @param hibernateTenantInitializations The hibernate tenant initializations.
+   * @param jpaProperties                  The JPA properties.
+   * @param jpaPropertiesHibernateConfig   The JPA properties hibernate config.
+   * @param resourceLoader                 The resource loader.
+   * @param sqlTemplateService             The SQL template service.
+   * @param tenantProperties               The tenant properties.
+   */
+  public HibernateSchemaService(
+    DataSourceProperties dataSourceProperties, HibernateProperties hibernateProperties,
+    List<HibernateTenantInit> hibernateTenantInitializations, JpaProperties jpaProperties,
+    JpaPropertiesHibernateConfig jpaPropertiesHibernateConfig, ResourceLoader resourceLoader,
+    SqlTemplateService sqlTemplateService, TenantConfig tenantProperties
+  ) {
+
+    this.dataSourceProperties = dataSourceProperties;
+    this.hibernateProperties = hibernateProperties;
+    this.hibernateTenantInitializations = hibernateTenantInitializations;
+    this.jpaProperties = jpaProperties;
+    this.jpaPropertiesHibernateConfig = jpaPropertiesHibernateConfig;
+    this.resourceLoader = resourceLoader;
+    this.sqlTemplateService = sqlTemplateService;
+    this.tenantProperties = tenantProperties;
+
+    this.domainPackages = new ArrayList<String>();
   }
 
   @Override
   public void afterPropertiesSet() throws Exception {
+
     domainPackages.add("org.folio.rest.model");
     for (String additionalDomainPackage : tenantProperties.getDomainPackages()) {
       domainPackages.add(additionalDomainPackage);
     }
-    if (tenantProperties.isInitializeDefaultTenant()) {
-      String tenant = tenantProperties.getDefaultTenant();
-      Map<String, String> settings = getSettings(tenant);
 
-      try (Connection connection = getConnection(settings)) {
+    if (tenantProperties.isInitializeDefaultTenant()) {
+      final String tenant = tenantProperties.getDefaultTenant();
+
+      if (tenant == null) {
+        throw new IllegalArgumentException("Default tenant is missing.");
+      }
+
+      if (tenant.isBlank()) {
+        throw new IllegalArgumentException("Default tenant is invalid, must contain more than just white space.");
+      }
+
+      final String baseSchema = jpaPropertiesHibernateConfig.getDefaultSchema();
+
+      if (baseSchema == null || baseSchema.trim().isEmpty()) {
+        throw new IllegalArgumentException("The base schema is not and must be defined, such as via DB_SCHEMA.");
+      }
+
+      final String schema = SchemaUtility.buildSchema(tenant, baseSchema);
+
+      LOG.debug("Initializing default tenant '{}' and schema '{}' from request into thread local storage for thread '{}'.", tenant, schema, Thread.currentThread().threadId());
+
+      final Map<String, String> settings = getSettings(tenant);
+
+      try (final Connection connection = getConnection(settings)) {
+
+        ThreadLocalStorage.setSchema(schema);
+        ThreadLocalStorage.setTenant(tenant);
+
         if (tenantProperties.isRecreateDefaultTenant()) {
           if (schemaExists(connection, settings)) {
-            deleteTenant(tenant);
+            deleteTenant();
           }
 
           initializeSchema(connection, settings);
         } else if (!schemaExists(connection, settings)) {
           initializeSchema(connection, settings);
         }
+      } finally {
+        ThreadLocalStorage.removeSchema();
+        ThreadLocalStorage.removeTenant();
       }
     }
   }
 
-  public void createTenant(String tenant) throws SQLException, IOException {
-    Map<String, String> settings = getSettings(tenant);
-    try (Connection connection = getConnection(settings)) {
+  public void createTenant() throws SQLException, IOException {
+
+    final String tenant = ThreadLocalStorage.getTenant();
+    final Map<String, String> settings = getSettings(tenant);
+
+    try (final Connection connection = getConnection(settings)) {
       if (schemaExists(connection, settings)) {
         throw new TenantAlreadyExistsException("Tenant already exists: " + tenant);
       }
@@ -122,9 +177,12 @@ public class HibernateSchemaService implements InitializingBean {
     }
   }
 
-  public void deleteTenant(String tenant) throws SQLException {
-    Map<String, String> settings = getSettings(tenant);
-    try (Connection connection = getConnection(settings)) {
+  public void deleteTenant() throws SQLException {
+
+    final String tenant = ThreadLocalStorage.getTenant();
+    final Map<String, String> settings = getSettings(tenant);
+
+    try (final Connection connection = getConnection(settings)) {
       if (!schemaExists(connection, settings)) {
         throw new TenantDoesNotExistsException("Tenant does not exist: " + tenant);
       }
@@ -133,8 +191,10 @@ public class HibernateSchemaService implements InitializingBean {
   }
 
   public boolean schemaExists(String tenant) throws SQLException {
-    Map<String, String> settings = getSettings(tenant);
-    try (Connection connection = getConnection(settings)) {
+
+    final Map<String, String> settings = getSettings(tenant);
+
+    try (final Connection connection = getConnection(settings)) {
       return schemaExists(connection, settings);
     }
   }
@@ -205,12 +265,15 @@ public class HibernateSchemaService implements InitializingBean {
   }
 
   private Map<String, String> getSettings(String tenant) {
+
+    final String schema = ThreadLocalStorage.getSchema();
+
     String ddlAuto = hibernateProperties.getDdlAuto();
     if (ddlAuto == null) {
       ddlAuto = "none";
     }
 
-    Map<String, String> settings = new HashMap<String, String>();
+    final Map<String, String> settings = new HashMap<String, String>();
     settings.put(CONNECTION_DRIVER_CLASS, dataSourceProperties.getDriverClassName());
     settings.put(DATABASE_PLATFORM, jpaProperties.getDatabasePlatform());
     settings.put(DIALECT, jpaProperties.getDatabasePlatform());
@@ -219,7 +282,7 @@ public class HibernateSchemaService implements InitializingBean {
     settings.put(HIBERNATE_CONNECTION_USERNAME, dataSourceProperties.getUsername());
     settings.put(HIBERNATE_CONNECTION_PASSWORD, dataSourceProperties.getPassword());
     settings.put(HIBERNATE_DDLAUTO, ddlAuto);
-    settings.put(HIBERNATE_DEFAULT_SCHEMA, schemaService.getSchema(tenant));
+    settings.put(HIBERNATE_DEFAULT_SCHEMA, schema);
     settings.put(HIBERNATE_HBM2DDL_AUTO, ddlAuto);
     settings.put(HIBERNATE_JDBC_LOB_NON_CONTEXTUAL_CREATION, jpaProperties.getProperties().getOrDefault(HIBERNATE_JDBC_LOB_NON_CONTEXTUAL_CREATION, "true"));
     settings.put(HIBERNATE_OPENINVIEW, jpaProperties.getOpenInView() ? "true" : "false");

@@ -1,0 +1,87 @@
+package org.folio.spring.tenant.filter;
+
+import static jakarta.servlet.http.HttpServletResponse.SC_BAD_REQUEST;
+
+import jakarta.servlet.FilterChain;
+import jakarta.servlet.ServletException;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+import java.io.IOException;
+import org.folio.spring.tenant.config.JpaPropertiesHibernateConfig;
+import org.folio.spring.tenant.config.TenantConfig;
+import org.folio.spring.tenant.storage.ThreadLocalStorage;
+import org.folio.spring.tenant.utility.SchemaUtility;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.core.annotation.Order;
+import org.springframework.stereotype.Component;
+import org.springframework.web.filter.OncePerRequestFilter;
+
+/**
+ * Extract Tenant ID from incoming requests.
+ *
+ * This sets the tenant on the thread local storage.
+ */
+@Component
+@Order(1)
+public class TenantFilter extends OncePerRequestFilter {
+
+  private static final Logger LOG = LoggerFactory.getLogger(TenantFilter.class);
+
+  private final JpaPropertiesHibernateConfig jpaPropertiesHibernateConfig;
+
+  private final TenantConfig tenantConfig;
+
+  /**
+   * Initializer.
+   *
+   * @param jpaPropertiesHibernateConfig The JPA hibernate config.
+   * @param tenantConfig                 The tenant configuration.
+   */
+  public TenantFilter(JpaPropertiesHibernateConfig jpaPropertiesHibernateConfig, TenantConfig tenantConfig) {
+
+    this.jpaPropertiesHibernateConfig = jpaPropertiesHibernateConfig;
+    this.tenantConfig = tenantConfig;
+  }
+
+  @Override
+  protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain filterChain)
+    throws ServletException, IOException
+  {
+
+    final String tenant = request.getHeader(tenantConfig.getHeaderName());
+
+    if (tenant == null) {
+      response.sendError(SC_BAD_REQUEST, "Tenant is missing.");
+
+      return;
+    }
+
+    if (tenant.isBlank()) {
+      response.sendError(SC_BAD_REQUEST, "Tenant is invalid, must contain more than just white space.");
+
+      return;
+    }
+
+    final String baseSchema = jpaPropertiesHibernateConfig.getDefaultSchema();
+
+    if (baseSchema == null || baseSchema.trim().isEmpty()) {
+      throw new IllegalArgumentException("The base schema is not and must be defined, such as via DB_SCHEMA.");
+    }
+
+    final String schema = SchemaUtility.buildSchema(tenant, baseSchema);
+
+    LOG.debug("Filtering tenant '{}' and schema '{}' from request into thread local storage for thread '{}'.", tenant, schema, Thread.currentThread().threadId());
+
+    try {
+      ThreadLocalStorage.setSchema(schema);
+      ThreadLocalStorage.setTenant(tenant);
+
+      filterChain.doFilter(request, response);
+    } finally {
+      ThreadLocalStorage.removeSchema();
+      ThreadLocalStorage.removeTenant();
+    }
+  }
+
+}
