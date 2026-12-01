@@ -90,17 +90,29 @@ public class MultiTenantSchemaConnectionProvider implements MultiTenantConnectio
   public Connection getConnection(String tenant) throws SQLException {
 
     final Connection connection = dataSource.getConnection();
-    final String schema = ThreadLocalStorage.getSchema();
+    String schema = ThreadLocalStorage.getSchema();
+
+    if (schema == null) {
+      final String baseSchema = jpaPropertiesHibernateConfig.getDefaultSchema();
+
+      if (baseSchema == null || baseSchema.trim().isEmpty()) {
+        throw new IllegalArgumentException("The base schema is not and must be defined, such as via DB_SCHEMA.");
+      }
+
+      schema = SchemaUtility.buildSchema(tenant, baseSchema);
+
+      ThreadLocalStorage.setSchema(schema);
+    }
 
     try {
       setSearchPathSchema(tenant, connection, schema);
     } catch (SQLException e) {
       final String platform = springSqlInitConfig.getPlatform();
 
-      throw new HibernateException("Could not alter JDBC connection to use schema for tenant [" + tenant + "] on platform [" + platform + "]", e);
+      throw new HibernateException(String.format("Could not alter JDBC connection to use schema for tenant '%s' on platform '%s'.", tenant, platform), e);
     }
 
-    LOG.debug("Requesting connection for tenant '{}' and TLS schema '{}'. Connection schema resolves as \"{}\"", tenant, schema, connection.getSchema());
+    LOG.debug("Requesting connection for tenant '{}', TLS schema '{}', and connection schema of '{}'.", tenant, schema, connection.getSchema());
 
     return connection;
   }
@@ -114,7 +126,7 @@ public class MultiTenantSchemaConnectionProvider implements MultiTenantConnectio
   @Override
   public void releaseAnyConnection(Connection connection) throws SQLException {
 
-    LOG.debug("Releasing **ANY** connection, TLS tenant is '{}' and TLS schema is '{}'.", ThreadLocalStorage.getTenant(), ThreadLocalStorage.getSchema());
+    LOG.debug("Releasing **ANY** connection, TLS tenant is '{}' and TLS schema is '{}', and connection schema is '{}'.", ThreadLocalStorage.getTenant(), ThreadLocalStorage.getSchema(), connection.getSchema());
 
     try (final Statement statement = connection.createStatement()) {
       statement.execute("RESET search_path");
@@ -129,7 +141,7 @@ public class MultiTenantSchemaConnectionProvider implements MultiTenantConnectio
   @Override
   public void releaseConnection(String tenant, Connection connection) throws SQLException {
 
-    LOG.debug("Releasing connection for tenant '{}' and TLS schema is '{}'.", tenant, ThreadLocalStorage.getSchema());
+    LOG.debug("Releasing connection for tenant '{}' and TLS schema is '{}', and connection schema is '{}'.", tenant, ThreadLocalStorage.getSchema(), connection.getSchema());
 
     try (final Statement statement = connection.createStatement()) {
       statement.execute("RESET search_path");

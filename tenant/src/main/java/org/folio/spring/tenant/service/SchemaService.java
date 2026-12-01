@@ -16,7 +16,6 @@ import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import javax.sql.DataSource;
 import org.apache.commons.io.FileUtils;
 import org.apache.commons.io.IOUtils;
 import org.folio.spring.tenant.config.JpaPropertiesHibernateConfig;
@@ -83,8 +82,6 @@ public class SchemaService implements InitializingBean {
 
   private final JpaPropertiesHibernateConfig jpaPropertiesHibernateConfig;
 
-  private final DataSource provisioningDataSource;
-
   private final ResourceLoader resourceLoader;
 
   private final SqlTemplateService sqlTemplateService;
@@ -99,7 +96,6 @@ public class SchemaService implements InitializingBean {
    * @param hibernateTenantInitializations The hibernate tenant initializations.
    * @param jpaProperties                  The JPA properties.
    * @param jpaPropertiesHibernateConfig   The JPA properties hibernate config.
-   * @param provisioningDataSource         The provisioning data source.
    * @param resourceLoader                 The resource loader.
    * @param sqlTemplateService             The SQL template service.
    * @param tenantProperties               The tenant properties.
@@ -108,7 +104,7 @@ public class SchemaService implements InitializingBean {
     DataSourceProperties dataSourceProperties, HibernateProperties hibernateProperties,
     List<HibernateTenantInit> hibernateTenantInitializations, JpaProperties jpaProperties,
     JpaPropertiesHibernateConfig jpaPropertiesHibernateConfig, ResourceLoader resourceLoader,
-    DataSource provisioningDataSource, SqlTemplateService sqlTemplateService, TenantConfig tenantProperties
+    SqlTemplateService sqlTemplateService, TenantConfig tenantProperties
   ) {
 
     this.dataSourceProperties = dataSourceProperties;
@@ -116,7 +112,6 @@ public class SchemaService implements InitializingBean {
     this.hibernateTenantInitializations = hibernateTenantInitializations;
     this.jpaProperties = jpaProperties;
     this.jpaPropertiesHibernateConfig = jpaPropertiesHibernateConfig;
-    this.provisioningDataSource = provisioningDataSource;
     this.resourceLoader = resourceLoader;
     this.sqlTemplateService = sqlTemplateService;
     this.tenantProperties = tenantProperties;

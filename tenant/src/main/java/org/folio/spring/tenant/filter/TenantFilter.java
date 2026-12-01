@@ -87,7 +87,8 @@ public class TenantFilter extends OncePerRequestFilter {
       try {
         schemaService.ensureSchemaExists(schema);
       } catch (SQLException e) {
-        LOG.error("Failed to ensure schema exsits.");
+        LOG.error("Failed to ensure schema '{}' exists for tenant '{}' and thread '{}'.", schema, tenant, Thread.currentThread().threadId());
+        
         response.sendError(SC_INTERNAL_SERVER_ERROR, "Internal server error.");
       }
 
