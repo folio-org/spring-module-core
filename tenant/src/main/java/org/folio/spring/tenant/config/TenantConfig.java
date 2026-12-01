@@ -3,7 +3,6 @@ package org.folio.spring.tenant.config;
 import java.io.Serializable;
 import java.util.ArrayList;
 import java.util.List;
-
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.stereotype.Component;
 
@@ -11,13 +10,18 @@ import org.springframework.stereotype.Component;
 @ConfigurationProperties(prefix = "tenant")
 public class TenantConfig implements Serializable {
 
+  /**
+   * The public schema name.
+   */
+  public static final String PUBLIC_SCHEMA = "public";
+
   private static final long serialVersionUID = -4623270335202728322L;
 
   private String headerName = "X-Okapi-Tenant";
 
   private boolean forceTenant = true;
 
-  private String defaultTenant = "public";
+  private String defaultTenant = PUBLIC_SCHEMA;
 
   private boolean initializeDefaultTenant = false;
 

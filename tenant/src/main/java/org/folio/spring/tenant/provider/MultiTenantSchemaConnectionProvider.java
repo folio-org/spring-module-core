@@ -1,10 +1,15 @@
 package org.folio.spring.tenant.provider;
 
+import static org.folio.spring.tenant.config.TenantConfig.PUBLIC_SCHEMA;
+
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.sql.Statement;
 import javax.sql.DataSource;
+import org.folio.spring.tenant.config.JpaPropertiesHibernateConfig;
 import org.folio.spring.tenant.config.SpringSqlInitConfig;
+import org.folio.spring.tenant.config.TenantConfig;
+import org.folio.spring.tenant.storage.ThreadLocalStorage;
 import org.folio.spring.tenant.utility.SchemaUtility;
 import org.hibernate.HibernateException;
 import org.hibernate.engine.jdbc.connections.spi.MultiTenantConnectionProvider;
@@ -24,6 +29,10 @@ public class MultiTenantSchemaConnectionProvider implements MultiTenantConnectio
 
   private final transient DataSource dataSource;
 
+  private final transient JpaPropertiesHibernateConfig jpaPropertiesHibernateConfig;
+
+  private final transient TenantConfig tenantConfig;
+
   private final transient SpringSqlInitConfig springSqlInitConfig;
 
   /**
@@ -31,33 +40,67 @@ public class MultiTenantSchemaConnectionProvider implements MultiTenantConnectio
    *
    * @param dataSource          The data source.
    * @param springSqlInitConfig The Spring SQL init configuration.
+   * @param tenantConfig        The tenant configuration.
    */
-  public MultiTenantSchemaConnectionProvider(DataSource dataSource, SpringSqlInitConfig springSqlInitConfig) {
+  public MultiTenantSchemaConnectionProvider(
+    DataSource dataSource, JpaPropertiesHibernateConfig jpaPropertiesHibernateConfig, SpringSqlInitConfig springSqlInitConfig, TenantConfig tenantConfig
+  ) {
 
     this.dataSource = dataSource;
+    this.jpaPropertiesHibernateConfig = jpaPropertiesHibernateConfig;
     this.springSqlInitConfig = springSqlInitConfig;
+    this.tenantConfig = tenantConfig;
   }
 
   @Override
   public Connection getAnyConnection() throws SQLException {
-    LOG.debug("Requesting **ANY** connection.");
 
-    return dataSource.getConnection();
+    String tenant = ThreadLocalStorage.getTenant();
+
+    LOG.debug("Requesting **ANY** connection, TLS tenant is '{}' and TLS schema is '{}'.", tenant, ThreadLocalStorage.getSchema());
+
+    if (tenant == null) {
+      tenant = tenantConfig.getDefaultTenant();
+
+      final String baseSchema = jpaPropertiesHibernateConfig.getDefaultSchema();
+
+      if (baseSchema == null || baseSchema.trim().isEmpty()) {
+        throw new IllegalArgumentException("The base schema is not and must be defined, such as via DB_SCHEMA.");
+      }
+
+      final String schema = SchemaUtility.buildSchema(tenant, baseSchema);
+
+      LOG.debug("Getting connection, loading tenant '{}' and schema '{}' into thread local storage for thread '{}'.", tenant, schema, Thread.currentThread().threadId());
+
+      try {
+        ThreadLocalStorage.setSchema(schema);
+        ThreadLocalStorage.setTenant(tenant);
+
+        return getConnection(tenant);
+      } finally {
+        ThreadLocalStorage.removeSchema();
+        ThreadLocalStorage.removeTenant();
+      }
+    }
+
+    return getConnection(tenant);
   }
 
   @Override
   public Connection getConnection(String tenant) throws SQLException {
 
-    final Connection connection = getAnyConnection();
+    final Connection connection = dataSource.getConnection();
+    final String schema = ThreadLocalStorage.getSchema();
+
     try {
-      setSearchPathSchema(tenant, connection, null);
+      setSearchPathSchema(tenant, connection, schema);
     } catch (SQLException e) {
       final String platform = springSqlInitConfig.getPlatform();
 
       throw new HibernateException("Could not alter JDBC connection to use schema for tenant [" + tenant + "] on platform [" + platform + "]", e);
     }
 
-    LOG.debug("Requesting connection for tenant: {}. Connection schema resolves as \"{}\"", tenant, connection.getSchema());
+    LOG.debug("Requesting connection for tenant '{}' and TLS schema '{}'. Connection schema resolves as \"{}\"", tenant, schema, connection.getSchema());
 
     return connection;
   }
@@ -70,26 +113,18 @@ public class MultiTenantSchemaConnectionProvider implements MultiTenantConnectio
 
   @Override
   public void releaseAnyConnection(Connection connection) throws SQLException {
-    LOG.debug("Releasing connection for **ANY**.");
 
-    setSearchPathSchema(null, connection, null);
+    LOG.debug("Releasing **ANY** connection, TLS tenant is '{}' and TLS schema is '{}'.", ThreadLocalStorage.getTenant(), ThreadLocalStorage.getSchema());
 
     connection.close();
   }
 
   @Override
   public void releaseConnection(String tenant, Connection connection) throws SQLException {
-    LOG.debug("Releasing connection for tenant: {}.", tenant);
 
-    try {
-      setSearchPathSchema(tenant, connection, null);
-    } catch (SQLException e) {
-      final String platform = springSqlInitConfig.getPlatform();
+    LOG.debug("Releasing connection for tenant '{}' and TLS schema is '{}'.", tenant, ThreadLocalStorage.getSchema());
 
-      throw new HibernateException("Could not alter JDBC connection to use schema for tenant [" + tenant + "] on platform [" + platform + "].", e);
-    } finally {
-      connection.close();
-    }
+    connection.close();
   }
 
   @Override
@@ -115,26 +150,21 @@ public class MultiTenantSchemaConnectionProvider implements MultiTenantConnectio
   private void setSearchPathSchema(String tenant, Connection connection, String schema) throws SQLException {
 
     final String platform = springSqlInitConfig.getPlatform();
-    final String path = schema == null ? "public" : schema;
+    final String path = schema == null ? PUBLIC_SCHEMA : schema;
 
-    LOG.debug("Setting '{}' search path to '{}', tenant '{}', schema '{}'.", platform, path, tenant, schema);
+    LOG.debug("Setting search path to '{}', tenant '{}', schema '{}', platform '{}'.", path, tenant, schema, platform);
 
     SchemaUtility.validateSchema(path);
 
     final String query;
 
-    switch (platform) {
-      case "h2":
-        query = "USE %s";
-
-        break;
-      case "postgres":
-        connection.setSchema(path);
-        query = "SET search_path TO %s";
-
-        break;
-      default:
-        throw new HibernateException("Unknown datasource platform [" + platform + "]");
+    if ("h2".equalsIgnoreCase(platform)) {
+      query = "USE %s";
+    } else if ("postgres".equalsIgnoreCase(platform)) {
+      connection.setSchema(path);
+      query = "SET search_path TO %s";
+    } else {
+      throw new HibernateException(String.format("Unknown datasource platform '%s'.", platform));
     }
 
     try (final Statement statement = connection.createStatement()) {

@@ -1,4 +1,4 @@
-package org.folio.spring.tenant.hibernate;
+package org.folio.spring.tenant.service;
 
 import jakarta.persistence.Entity;
 import java.io.File;
@@ -22,7 +22,7 @@ import org.folio.spring.tenant.config.JpaPropertiesHibernateConfig;
 import org.folio.spring.tenant.config.TenantConfig;
 import org.folio.spring.tenant.exception.TenantAlreadyExistsException;
 import org.folio.spring.tenant.exception.TenantDoesNotExistsException;
-import org.folio.spring.tenant.service.SqlTemplateService;
+import org.folio.spring.tenant.hibernate.HibernateTenantInit;
 import org.folio.spring.tenant.storage.ThreadLocalStorage;
 import org.folio.spring.tenant.utility.SchemaUtility;
 import org.hibernate.boot.MetadataSources;
@@ -45,9 +45,9 @@ import org.springframework.core.type.filter.AnnotationTypeFilter;
 import org.springframework.stereotype.Service;
 
 @Service("hibernateSchemaService")
-public class HibernateSchemaService implements InitializingBean {
+public class SchemaService implements InitializingBean {
 
-  private static final Logger LOG = LoggerFactory.getLogger(HibernateSchemaService.class);
+  private static final Logger LOG = LoggerFactory.getLogger(SchemaService.class);
 
   private static final String CONNECTION_DRIVER_CLASS = "connection.driver_class";
   private static final String DIALECT = "dialect";
@@ -62,6 +62,8 @@ public class HibernateSchemaService implements InitializingBean {
   private static final String HIBERNATE_JDBC_LOB_NON_CONTEXTUAL_CREATION = "hibernate.jdbc.lob.non_contextual_creation";
   private static final String HIBERNATE_OPENINVIEW = "hibernate.open-in-view";
   private static final String HIBERNATE_SHOWSQL = "hibernate.show-sql";
+
+  private static final String QUERY_SELECT_EXISTS_SCHEMA = "SELECT EXISTS(SELECT 1 FROM information_schema.schemata WHERE schema_name = ?)";
 
   private final DataSourceProperties dataSourceProperties;
 
@@ -93,7 +95,7 @@ public class HibernateSchemaService implements InitializingBean {
    * @param sqlTemplateService             The SQL template service.
    * @param tenantProperties               The tenant properties.
    */
-  public HibernateSchemaService(
+  public SchemaService(
     DataSourceProperties dataSourceProperties, HibernateProperties hibernateProperties,
     List<HibernateTenantInit> hibernateTenantInitializations, JpaProperties jpaProperties,
     JpaPropertiesHibernateConfig jpaPropertiesHibernateConfig, ResourceLoader resourceLoader,
@@ -141,7 +143,7 @@ public class HibernateSchemaService implements InitializingBean {
 
       LOG.debug("Initializing default tenant '{}' and schema '{}' from request into thread local storage for thread '{}'.", tenant, schema, Thread.currentThread().threadId());
 
-      final Map<String, String> settings = getSettings(tenant);
+      final Map<String, String> settings = getSettings();
 
       try (final Connection connection = getConnection(settings)) {
 
@@ -166,33 +168,52 @@ public class HibernateSchemaService implements InitializingBean {
 
   public void createTenant() throws SQLException, IOException {
 
-    final String tenant = ThreadLocalStorage.getTenant();
-    final Map<String, String> settings = getSettings(tenant);
+    final Map<String, String> settings = getSettings();
 
     try (final Connection connection = getConnection(settings)) {
       if (schemaExists(connection, settings)) {
-        throw new TenantAlreadyExistsException("Tenant already exists: " + tenant);
+        throw new TenantAlreadyExistsException("Tenant already exists: " + ThreadLocalStorage.getTenant());
       }
+
       initializeSchema(connection, settings);
     }
   }
 
   public void deleteTenant() throws SQLException {
 
-    final String tenant = ThreadLocalStorage.getTenant();
-    final Map<String, String> settings = getSettings(tenant);
+    final Map<String, String> settings = getSettings();
 
     try (final Connection connection = getConnection(settings)) {
       if (!schemaExists(connection, settings)) {
-        throw new TenantDoesNotExistsException("Tenant does not exist: " + tenant);
+        throw new TenantDoesNotExistsException("Tenant does not exist: " + ThreadLocalStorage.getTenant());
       }
+
       dropSchema(connection, getSchema(settings));
     }
   }
 
-  public boolean schemaExists(String tenant) throws SQLException {
+  /**
+   * Ensure that the given schema exists.
+   *
+   * @param schema The schema name.
+   *
+   * @throws SQLException On error.
+   * @throws IOException  On error.
+   */
+  public void ensureSchemaExists(String schema) throws SQLException, IOException {
 
-    final Map<String, String> settings = getSettings(tenant);
+    final Map<String, String> settings = getSettings();
+
+    try (final Connection connection = getConnection(settings)) {
+      if (!schemaExists(connection, settings)) {
+        initializeSchema(connection, settings);
+      }
+    }
+  }
+
+  public boolean schemaExists() throws SQLException {
+
+    final Map<String, String> settings = getSettings();
 
     try (final Connection connection = getConnection(settings)) {
       return schemaExists(connection, settings);
@@ -200,40 +221,46 @@ public class HibernateSchemaService implements InitializingBean {
   }
 
   private void initializeSchema(Connection connection, Map<String, String> settings) throws SQLException, IOException {
-    String schema = getSchema(settings);
+
+    final String schema = ThreadLocalStorage.getSchema();
+
     createSchema(connection, schema);
     createTables(settings);
     createAdditionalSchema(connection, schema);
     initializeData(connection, schema);
-    for (HibernateTenantInit hibernateTenantInitialization : hibernateTenantInitializations) {
+
+    for (final HibernateTenantInit hibernateTenantInitialization : hibernateTenantInitializations) {
       hibernateTenantInitialization.initialize(connection, schema);
     }
   }
 
   private void createSchema(Connection connection, String schema) throws SQLException {
-    try (Statement statement = connection.createStatement()) {
+    try (final Statement statement = connection.createStatement()) {
       statement.executeUpdate(String.format("CREATE SCHEMA IF NOT EXISTS %s;", schema));
     }
   }
 
   private void createTables(Map<String, String> settings) {
-    MetadataImplementor metadata = buildMetadata(settings);
-    SchemaExport schemaExport = new SchemaExport();
+    final MetadataImplementor metadata = buildMetadata(settings);
+    final SchemaExport schemaExport = new SchemaExport();
+
     schemaExport.create(EnumSet.of(TargetType.DATABASE), metadata);
   }
 
   private void initializeData(Connection connection, String schema) throws SQLException {
-    try (Statement statement = connection.createStatement()) {
+    try (final Statement statement = connection.createStatement()) {
       statement.execute(sqlTemplateService.templateImportSql(schema));
     }
   }
 
   private void createAdditionalSchema(Connection connection, String schema) throws SQLException, IOException {
-    try (Statement statement = connection.createStatement()) {
+    try (final Statement statement = connection.createStatement()) {
       statement.execute(sqlTemplateService.templateSelectSchemaSql(schema));
-      for (String path : tenantProperties.getSchemaScripts()) {
-        Resource resource = resourceLoader.getResource(path);
-        File script;
+
+      for (final String path : tenantProperties.getSchemaScripts()) {
+        final Resource resource = resourceLoader.getResource(path);
+
+        final File script;
         if (resource.getURI().getScheme().equals("jar")) {
           script = File.createTempFile("schema", ".sql");
           script.deleteOnExit();
@@ -241,6 +268,7 @@ public class HibernateSchemaService implements InitializingBean {
         } else {
           script = resource.getFile();
         }
+
         statement.execute(FileUtils.readFileToString(script, StandardCharsets.UTF_8));
       }
     }
@@ -253,20 +281,20 @@ public class HibernateSchemaService implements InitializingBean {
   }
 
   private boolean schemaExists(Connection connection, Map<String, String> settings) throws SQLException {
-    String sql = "SELECT EXISTS(SELECT 1 FROM information_schema.schemata WHERE schema_name = ?)";
-    try (PreparedStatement statement = connection.prepareStatement(sql)) {
+
+    try (final PreparedStatement statement = connection.prepareStatement(QUERY_SELECT_EXISTS_SCHEMA)) {
       statement.setString(1, getSchema(settings));
-      ResultSet resultSet = statement.executeQuery();
+
+      final ResultSet resultSet = statement.executeQuery();
       if (resultSet.next()) {
         return resultSet.getBoolean(1);
       }
+
       return false;
     }
   }
 
-  private Map<String, String> getSettings(String tenant) {
-
-    final String schema = ThreadLocalStorage.getSchema();
+  private Map<String, String> getSettings() {
 
     String ddlAuto = hibernateProperties.getDdlAuto();
     if (ddlAuto == null) {
@@ -282,7 +310,6 @@ public class HibernateSchemaService implements InitializingBean {
     settings.put(HIBERNATE_CONNECTION_USERNAME, dataSourceProperties.getUsername());
     settings.put(HIBERNATE_CONNECTION_PASSWORD, dataSourceProperties.getPassword());
     settings.put(HIBERNATE_DDLAUTO, ddlAuto);
-    settings.put(HIBERNATE_DEFAULT_SCHEMA, schema);
     settings.put(HIBERNATE_HBM2DDL_AUTO, ddlAuto);
     settings.put(HIBERNATE_JDBC_LOB_NON_CONTEXTUAL_CREATION, jpaProperties.getProperties().getOrDefault(HIBERNATE_JDBC_LOB_NON_CONTEXTUAL_CREATION, "true"));
     settings.put(HIBERNATE_OPENINVIEW, jpaProperties.getOpenInView() ? "true" : "false");

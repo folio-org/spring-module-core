@@ -1,14 +1,17 @@
 package org.folio.spring.tenant.filter;
 
 import static jakarta.servlet.http.HttpServletResponse.SC_BAD_REQUEST;
+import static jakarta.servlet.http.HttpServletResponse.SC_INTERNAL_SERVER_ERROR;
 
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
+import java.sql.SQLException;
 import org.folio.spring.tenant.config.JpaPropertiesHibernateConfig;
 import org.folio.spring.tenant.config.TenantConfig;
+import org.folio.spring.tenant.service.SchemaService;
 import org.folio.spring.tenant.storage.ThreadLocalStorage;
 import org.folio.spring.tenant.utility.SchemaUtility;
 import org.slf4j.Logger;
@@ -30,17 +33,21 @@ public class TenantFilter extends OncePerRequestFilter {
 
   private final JpaPropertiesHibernateConfig jpaPropertiesHibernateConfig;
 
+  private final SchemaService schemaService;
+
   private final TenantConfig tenantConfig;
 
   /**
    * Initializer.
    *
    * @param jpaPropertiesHibernateConfig The JPA hibernate config.
+   * @param schemaService                The schema service.
    * @param tenantConfig                 The tenant configuration.
    */
-  public TenantFilter(JpaPropertiesHibernateConfig jpaPropertiesHibernateConfig, TenantConfig tenantConfig) {
+  public TenantFilter(JpaPropertiesHibernateConfig jpaPropertiesHibernateConfig, SchemaService schemaService, TenantConfig tenantConfig) {
 
     this.jpaPropertiesHibernateConfig = jpaPropertiesHibernateConfig;
+    this.schemaService = schemaService;
     this.tenantConfig = tenantConfig;
   }
 
@@ -76,6 +83,13 @@ public class TenantFilter extends OncePerRequestFilter {
     try {
       ThreadLocalStorage.setSchema(schema);
       ThreadLocalStorage.setTenant(tenant);
+
+      try {
+        schemaService.ensureSchemaExists(schema);
+      } catch (SQLException e) {
+        LOG.error("Failed to ensure schema exsits.");
+        response.sendError(SC_INTERNAL_SERVER_ERROR, "Internal server error.");
+      }
 
       filterChain.doFilter(request, response);
     } finally {

@@ -7,7 +7,7 @@ import org.springframework.stereotype.Component;
  * Provide a helper for getting standard JPA configurations for "spring.sql.init".
  */
 @Component
-@ConfigurationProperties(prefix = "spring.jpa.properties.hibernate")
+@ConfigurationProperties(prefix = "spring.sql.init")
 public class SpringSqlInitConfig {
 
   private String platform;

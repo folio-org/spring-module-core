@@ -6,8 +6,8 @@ import static org.springframework.http.HttpStatus.NO_CONTENT;
 
 import java.io.IOException;
 import java.sql.SQLException;
-import org.folio.spring.tenant.hibernate.HibernateSchemaService;
 import org.folio.spring.tenant.model.request.TenantAttributes;
+import org.folio.spring.tenant.service.SchemaService;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.validation.annotation.Validated;
@@ -22,16 +22,16 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/_/tenant")
 public class TenantController {
 
-  private final HibernateSchemaService hibernateSchemaService;
+  private final SchemaService schemaService;
 
   /**
    * Initializer.
    *
-   * @param hibernateSchemaService The hibernateSchemaService instance.
+   * @param schemaService The schema service.
    */
-  public TenantController(HibernateSchemaService hibernateSchemaService) {
+  public TenantController(SchemaService schemaService) {
 
-    this.hibernateSchemaService = hibernateSchemaService;
+    this.schemaService = schemaService;
   }
 
   @PostMapping
@@ -43,7 +43,7 @@ public class TenantController {
       return ResponseEntity.status(406).build();
     }
 
-    hibernateSchemaService.createTenant();
+    schemaService.createTenant();
     return new ResponseEntity<>("Success", CREATED);
   }
 
@@ -55,7 +55,7 @@ public class TenantController {
       return ResponseEntity.status(406).build();
     }
 
-    hibernateSchemaService.deleteTenant();
+    schemaService.deleteTenant();
     return new ResponseEntity<>(NO_CONTENT);
   }
 

@@ -1,4 +1,4 @@
-package org.folio.spring.tenant.hibernate;
+package org.folio.spring.tenant.provider;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
@@ -16,7 +16,6 @@ import java.sql.Connection;
 import java.sql.SQLException;
 import java.sql.Statement;
 import javax.sql.DataSource;
-import org.folio.spring.tenant.provider.MultiTenantSchemaConnectionProvider;
 import org.hibernate.HibernateException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -26,7 +25,7 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 @ExtendWith(MockitoExtension.class)
-public class HibernateMultiTenantConnectionProviderTest {
+public class MultiTenantSchemaConnectionProviderTest {
 
   private static final String TENANT = "testTenant";
 
@@ -44,7 +43,7 @@ public class HibernateMultiTenantConnectionProviderTest {
   private DataSource dataSource;
 
   @InjectMocks
-  private MultiTenantSchemaConnectionProvider hibernateMultiTenantConnectionProvider;
+  private MultiTenantSchemaConnectionProvider multiTenantSchemaConnectionProvider;
 
   @Mock
   private Connection connection;
@@ -63,7 +62,7 @@ public class HibernateMultiTenantConnectionProviderTest {
 
   @Test
   void testGetAnyConnectionWorks() throws SQLException {
-    final Connection anyConnection = hibernateMultiTenantConnectionProvider.getAnyConnection();
+    final Connection anyConnection = multiTenantSchemaConnectionProvider.getAnyConnection();
 
     assertEquals(connection, anyConnection);
 
@@ -73,9 +72,9 @@ public class HibernateMultiTenantConnectionProviderTest {
   @Test
   void testGetConnectionWorks() throws SQLException {
     when(statement.execute(any())).thenReturn(Boolean.TRUE);
-    setField(hibernateMultiTenantConnectionProvider, PLATFORM, PLATFORM_POSTGRES);
+    setField(multiTenantSchemaConnectionProvider, PLATFORM, PLATFORM_POSTGRES);
 
-    final Connection getConnection = hibernateMultiTenantConnectionProvider.getConnection(TENANT);
+    final Connection getConnection = multiTenantSchemaConnectionProvider.getConnection(TENANT);
 
     assertEquals(connection, getConnection);
 
@@ -85,19 +84,19 @@ public class HibernateMultiTenantConnectionProviderTest {
   @Test
   void testGetConnectionThrowsOnFailedExecution() throws SQLException {
     when(statement.execute(any())).thenThrow(SQL_EXC);
-    setField(hibernateMultiTenantConnectionProvider, PLATFORM, PLATFORM_POSTGRES);
+    setField(multiTenantSchemaConnectionProvider, PLATFORM, PLATFORM_POSTGRES);
 
     assertThrows(HibernateException.class, () -> {
-      hibernateMultiTenantConnectionProvider.getConnection(TENANT);
+      multiTenantSchemaConnectionProvider.getConnection(TENANT);
     });
   }
 
   @Test
   void testReleaseConnectionWorks() throws SQLException {
     when(statement.execute(any())).thenReturn(Boolean.TRUE);
-    setField(hibernateMultiTenantConnectionProvider, PLATFORM, PLATFORM_POSTGRES);
+    setField(multiTenantSchemaConnectionProvider, PLATFORM, PLATFORM_POSTGRES);
 
-    hibernateMultiTenantConnectionProvider.releaseConnection(TENANT, connection);
+    multiTenantSchemaConnectionProvider.releaseConnection(TENANT, connection);
 
     verify(connection).close();
   }
@@ -105,26 +104,26 @@ public class HibernateMultiTenantConnectionProviderTest {
   @Test
   void testReleaseConnectionThrowsOnFailedExecution() throws SQLException {
     when(statement.execute(any())).thenThrow(SQL_EXC);
-    setField(hibernateMultiTenantConnectionProvider, PLATFORM, PLATFORM_POSTGRES);
+    setField(multiTenantSchemaConnectionProvider, PLATFORM, PLATFORM_POSTGRES);
 
     assertThrows(HibernateException.class, () -> {
-      hibernateMultiTenantConnectionProvider.releaseConnection(TENANT, connection);
+      multiTenantSchemaConnectionProvider.releaseConnection(TENANT, connection);
     });
   }
 
   @Test
   void testIsUnwrappableAsReturnsFalse() {
-    assertEquals(Boolean.FALSE, hibernateMultiTenantConnectionProvider.isUnwrappableAs(Object.class));
+    assertEquals(Boolean.FALSE, multiTenantSchemaConnectionProvider.isUnwrappableAs(Object.class));
   }
 
   @Test
   void testUnwrapReturnsNull() {
-    assertEquals(null, hibernateMultiTenantConnectionProvider.unwrap(Object.class));
+    assertEquals(null, multiTenantSchemaConnectionProvider.unwrap(Object.class));
   }
 
   @Test
   void testSupportsAggressiveReleaseReturnsTrue() {
-    assertEquals(Boolean.TRUE, hibernateMultiTenantConnectionProvider.supportsAggressiveRelease());
+    assertEquals(Boolean.TRUE, multiTenantSchemaConnectionProvider.supportsAggressiveRelease());
   }
 
   @Test
@@ -132,11 +131,11 @@ public class HibernateMultiTenantConnectionProviderTest {
     throws SQLException, NoSuchMethodException, IllegalAccessException, InvocationTargetException {
   
     when(statement.execute(any())).thenReturn(Boolean.TRUE);
-    setField(hibernateMultiTenantConnectionProvider, PLATFORM, PLATFORM_H2);
+    setField(multiTenantSchemaConnectionProvider, PLATFORM, PLATFORM_H2);
 
     final Method method = MultiTenantSchemaConnectionProvider.class.getDeclaredMethod("connectionPlatformSelectSchema", String.class, Connection.class);
     method.setAccessible(true);
-    method.invoke(hibernateMultiTenantConnectionProvider, TENANT, connection);
+    method.invoke(multiTenantSchemaConnectionProvider, TENANT, connection);
 
     verify(statement).execute(argThat(sql -> {
       assertEquals("USE " + SCHEMA, sql);
@@ -149,11 +148,11 @@ public class HibernateMultiTenantConnectionProviderTest {
     throws SQLException, NoSuchMethodException, IllegalAccessException, InvocationTargetException {
   
     when(statement.execute(any())).thenReturn(Boolean.TRUE);
-    setField(hibernateMultiTenantConnectionProvider, PLATFORM, PLATFORM_POSTGRES);
+    setField(multiTenantSchemaConnectionProvider, PLATFORM, PLATFORM_POSTGRES);
 
     final Method method = MultiTenantSchemaConnectionProvider.class.getDeclaredMethod("connectionPlatformSelectSchema", String.class, Connection.class);
     method.setAccessible(true);
-    method.invoke(hibernateMultiTenantConnectionProvider, TENANT, connection);
+    method.invoke(multiTenantSchemaConnectionProvider, TENANT, connection);
 
     verify(statement).execute(argThat(sql -> {
       assertEquals("SET search_path TO " + SCHEMA + ", public", sql);
@@ -165,13 +164,13 @@ public class HibernateMultiTenantConnectionProviderTest {
   void testConnectionSelectThrowsOnUnknownPlatform()
     throws NoSuchMethodException {
 
-    setField(hibernateMultiTenantConnectionProvider, PLATFORM, "UNKNOWN");
+    setField(multiTenantSchemaConnectionProvider, PLATFORM, "UNKNOWN");
 
     final Method method = MultiTenantSchemaConnectionProvider.class.getDeclaredMethod("connectionPlatformSelectSchema", String.class, Connection.class);
     method.setAccessible(true);
 
     InvocationTargetException exception = assertThrows(InvocationTargetException.class, () -> {
-      method.invoke(hibernateMultiTenantConnectionProvider, TENANT, connection);
+      method.invoke(multiTenantSchemaConnectionProvider, TENANT, connection);
     });
 
     assertInstanceOf(HibernateException.class, exception.getCause());
