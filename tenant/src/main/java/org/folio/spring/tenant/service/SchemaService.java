@@ -162,7 +162,7 @@ public class SchemaService implements InitializingBean {
 
         if (tenantProperties.isRecreateDefaultTenant()) {
           if (schemaExists(connection, settings)) {
-            deleteTenant();
+            dropSchema(connection, schema);
           }
 
           initializeSchema(connection, schema);
@@ -259,9 +259,12 @@ public class SchemaService implements InitializingBean {
    * @throws IOException  On error.
    */
   private void initializeSchema(Connection connection, String schema) throws SQLException, IOException {
+
     final Map<String, String> settings = getSettings();
 
     settings.put(HIBERNATE_DEFAULT_SCHEMA, schema);
+
+    if (schemaExists(connection, settings)) return;
 
     createSchema(connection, schema);
     createTables(settings);
