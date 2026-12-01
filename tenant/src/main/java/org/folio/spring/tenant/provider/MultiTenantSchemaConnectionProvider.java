@@ -116,6 +116,13 @@ public class MultiTenantSchemaConnectionProvider implements MultiTenantConnectio
 
     LOG.debug("Releasing **ANY** connection, TLS tenant is '{}' and TLS schema is '{}'.", ThreadLocalStorage.getTenant(), ThreadLocalStorage.getSchema());
 
+    try (final Statement statement = connection.createStatement()) {
+      statement.execute("RESET search_path");
+    }
+
+    // Drivers that do not support this are ignored, making it safe to do this here.
+    connection.setSchema(PUBLIC_SCHEMA);
+
     connection.close();
   }
 
@@ -123,6 +130,13 @@ public class MultiTenantSchemaConnectionProvider implements MultiTenantConnectio
   public void releaseConnection(String tenant, Connection connection) throws SQLException {
 
     LOG.debug("Releasing connection for tenant '{}' and TLS schema is '{}'.", tenant, ThreadLocalStorage.getSchema());
+
+    try (final Statement statement = connection.createStatement()) {
+      statement.execute("RESET search_path");
+    }
+
+    // Drivers that do not support this are ignored, making it safe to do this here.
+    connection.setSchema(PUBLIC_SCHEMA);
 
     connection.close();
   }
@@ -151,6 +165,16 @@ public class MultiTenantSchemaConnectionProvider implements MultiTenantConnectio
 
     final String platform = springSqlInitConfig.getPlatform();
     final String path = schema == null ? PUBLIC_SCHEMA : schema;
+
+    // Do not change schema if already set.
+    if (path.equalsIgnoreCase(connection.getSchema())) {
+      LOG.debug("Schema already set to '{}', not setting search path to '{}', tenant '{}', schema '{}', platform '{}'.", connection.getSchema(), path, tenant, schema, platform);
+
+      return;
+    }
+
+    // Drivers that do not support this are ignored, making it safe to do this here.
+    connection.setSchema(path);
 
     LOG.debug("Setting search path to '{}', tenant '{}', schema '{}', platform '{}'.", path, tenant, schema, platform);
 

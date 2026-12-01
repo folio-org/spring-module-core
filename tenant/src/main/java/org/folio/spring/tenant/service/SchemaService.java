@@ -16,6 +16,7 @@ import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import javax.sql.DataSource;
 import org.apache.commons.io.FileUtils;
 import org.apache.commons.io.IOUtils;
 import org.folio.spring.tenant.config.JpaPropertiesHibernateConfig;
@@ -47,6 +48,11 @@ import org.springframework.stereotype.Service;
 @Service("hibernateSchemaService")
 public class SchemaService implements InitializingBean {
 
+  /**
+   * The packages to scan string for the entity manager.
+   */
+  public static final String PACKAGES_TO_SCAN = "org.folio.rest";
+
   private static final Logger LOG = LoggerFactory.getLogger(SchemaService.class);
 
   private static final String CONNECTION_DRIVER_CLASS = "connection.driver_class";
@@ -77,6 +83,8 @@ public class SchemaService implements InitializingBean {
 
   private final JpaPropertiesHibernateConfig jpaPropertiesHibernateConfig;
 
+  private final DataSource provisioningDataSource;
+
   private final ResourceLoader resourceLoader;
 
   private final SqlTemplateService sqlTemplateService;
@@ -91,6 +99,7 @@ public class SchemaService implements InitializingBean {
    * @param hibernateTenantInitializations The hibernate tenant initializations.
    * @param jpaProperties                  The JPA properties.
    * @param jpaPropertiesHibernateConfig   The JPA properties hibernate config.
+   * @param provisioningDataSource         The provisioning data source.
    * @param resourceLoader                 The resource loader.
    * @param sqlTemplateService             The SQL template service.
    * @param tenantProperties               The tenant properties.
@@ -99,7 +108,7 @@ public class SchemaService implements InitializingBean {
     DataSourceProperties dataSourceProperties, HibernateProperties hibernateProperties,
     List<HibernateTenantInit> hibernateTenantInitializations, JpaProperties jpaProperties,
     JpaPropertiesHibernateConfig jpaPropertiesHibernateConfig, ResourceLoader resourceLoader,
-    SqlTemplateService sqlTemplateService, TenantConfig tenantProperties
+    DataSource provisioningDataSource, SqlTemplateService sqlTemplateService, TenantConfig tenantProperties
   ) {
 
     this.dataSourceProperties = dataSourceProperties;
@@ -107,6 +116,7 @@ public class SchemaService implements InitializingBean {
     this.hibernateTenantInitializations = hibernateTenantInitializations;
     this.jpaProperties = jpaProperties;
     this.jpaPropertiesHibernateConfig = jpaPropertiesHibernateConfig;
+    this.provisioningDataSource = provisioningDataSource;
     this.resourceLoader = resourceLoader;
     this.sqlTemplateService = sqlTemplateService;
     this.tenantProperties = tenantProperties;
@@ -155,9 +165,9 @@ public class SchemaService implements InitializingBean {
             deleteTenant();
           }
 
-          initializeSchema(connection, settings);
+          initializeSchema(connection, schema);
         } else if (!schemaExists(connection, settings)) {
-          initializeSchema(connection, settings);
+          initializeSchema(connection, schema);
         }
       } finally {
         ThreadLocalStorage.removeSchema();
@@ -175,7 +185,7 @@ public class SchemaService implements InitializingBean {
         throw new TenantAlreadyExistsException("Tenant already exists: " + ThreadLocalStorage.getTenant());
       }
 
-      initializeSchema(connection, settings);
+      initializeSchema(connection, ThreadLocalStorage.getSchema());
     }
   }
 
@@ -206,7 +216,7 @@ public class SchemaService implements InitializingBean {
 
     try (final Connection connection = getConnection(settings)) {
       if (!schemaExists(connection, settings)) {
-        initializeSchema(connection, settings);
+        initializeSchema(connection, schema);
       }
     }
   }
@@ -220,23 +230,9 @@ public class SchemaService implements InitializingBean {
     }
   }
 
-  private void initializeSchema(Connection connection, Map<String, String> settings) throws SQLException, IOException {
-
-    final String schema = ThreadLocalStorage.getSchema();
-
-    createSchema(connection, schema);
-    createTables(settings);
-    createAdditionalSchema(connection, schema);
-    initializeData(connection, schema);
-
-    for (final HibernateTenantInit hibernateTenantInitialization : hibernateTenantInitializations) {
-      hibernateTenantInitialization.initialize(connection, schema);
-    }
-  }
-
   private void createSchema(Connection connection, String schema) throws SQLException {
     try (final Statement statement = connection.createStatement()) {
-      statement.executeUpdate(String.format("CREATE SCHEMA IF NOT EXISTS %s;", schema));
+      statement.execute(String.format("CREATE SCHEMA IF NOT EXISTS %s", schema));
     }
   }
 
@@ -250,6 +246,30 @@ public class SchemaService implements InitializingBean {
   private void initializeData(Connection connection, String schema) throws SQLException {
     try (final Statement statement = connection.createStatement()) {
       statement.execute(sqlTemplateService.templateImportSql(schema));
+    }
+  }
+
+  /**
+   * Initialize the schema.
+   *
+   * @param connection The connection.
+   * @param schema     The schema name.
+   *
+   * @throws SQLException On error.
+   * @throws IOException  On error.
+   */
+  private void initializeSchema(Connection connection, String schema) throws SQLException, IOException {
+    final Map<String, String> settings = getSettings();
+
+    settings.put(HIBERNATE_DEFAULT_SCHEMA, schema);
+
+    createSchema(connection, schema);
+    createTables(settings);
+    createAdditionalSchema(connection, schema);
+    initializeData(connection, schema);
+
+    for (final HibernateTenantInit hibernateTenantInitialization : hibernateTenantInitializations) {
+      hibernateTenantInitialization.initialize(connection, schema);
     }
   }
 
@@ -275,7 +295,7 @@ public class SchemaService implements InitializingBean {
   }
 
   private void dropSchema(Connection connection, String schema) throws SQLException {
-    try (Statement statement = connection.createStatement()) {
+    try (final Statement statement = connection.createStatement()) {
       statement.executeUpdate(String.format("DROP SCHEMA IF EXISTS %s CASCADE;", schema));
     }
   }
@@ -323,27 +343,34 @@ public class SchemaService implements InitializingBean {
   }
 
   private Connection getConnection(Map<String, String> settings) throws SQLException {
-    String jdbcUrl = settings.get(HIBERNATE_CONNECTION_URL);
-    String username = settings.get(HIBERNATE_CONNECTION_USERNAME);
-    String password = settings.get(HIBERNATE_CONNECTION_PASSWORD);
+    final String jdbcUrl = settings.get(HIBERNATE_CONNECTION_URL);
+    final String username = settings.get(HIBERNATE_CONNECTION_USERNAME);
+    final String password = settings.get(HIBERNATE_CONNECTION_PASSWORD);
+
     return DriverManager.getConnection(jdbcUrl, username, password);
   }
 
   private MetadataImplementor buildMetadata(Map<String, String> settings) {
-    Map<String, Object> settings2 = Map.copyOf(settings);
-    StandardServiceRegistry registry = new StandardServiceRegistryBuilder().applySettings(settings2).build();
-    MetadataSources sources = addEntities(new MetadataSources(registry));
+
+    final Map<String, Object> settings2 = Map.copyOf(settings);
+    final StandardServiceRegistry registry = new StandardServiceRegistryBuilder().applySettings(settings2).build();
+    final MetadataSources sources = addEntities(new MetadataSources(registry));
+
     return (MetadataImplementor) sources.getMetadataBuilder().build();
   }
 
   private MetadataSources addEntities(MetadataSources sources) {
-    ClassPathScanningCandidateComponentProvider scanner = new ClassPathScanningCandidateComponentProvider(false);
+
+    final ClassPathScanningCandidateComponentProvider scanner = new ClassPathScanningCandidateComponentProvider(false);
+
     scanner.addIncludeFilter(new AnnotationTypeFilter(Entity.class));
-    for (String domainPackage : domainPackages) {
-      for (BeanDefinition beanDefinition : scanner.findCandidateComponents(domainPackage)) {
+
+    for (final String domainPackage : domainPackages) {
+      for (final BeanDefinition beanDefinition : scanner.findCandidateComponents(domainPackage)) {
         sources.addAnnotatedClassName(beanDefinition.getBeanClassName());
       }
     }
+
     return sources;
   }
 
