@@ -58,8 +58,9 @@ public class TenantFilter extends OncePerRequestFilter {
 
     final String tenant = request.getHeader(tenantConfig.getHeaderName());
 
+    // Services, like Operaton's UI, might not have tenant information, so this must not be an error.
     if (tenant == null) {
-      response.sendError(SC_BAD_REQUEST, "Tenant is missing.");
+      filterChain.doFilter(request, response);
 
       return;
     }
