@@ -28,11 +28,22 @@ public class SchemaUtility {
    */
   public static String buildSchema(String tenant, String baseSchema) {
 
-    final String schemaName = String.format("%s_%s", tenant, baseSchema).replace("-", "_").toLowerCase(Locale.ROOT);
+    final String schemaName = normalizeSchema(String.format("%s_%s", tenant, baseSchema));
 
     validateSchema(schemaName);
 
     return schemaName;
+  }
+  
+  /**
+   * Normalize the given string for suppoted schema name.
+   *
+   * @param schema The schema name.
+   * @return
+   */
+  public static String normalizeSchema(String schema) {
+
+    return schema.replace("-", "_").toLowerCase(Locale.ROOT);
   }
 
   /**

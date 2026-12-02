@@ -17,27 +17,36 @@ import org.springframework.kafka.core.ConsumerFactory;
 import org.springframework.kafka.core.DefaultKafkaConsumerFactory;
 import org.springframework.kafka.support.serializer.JacksonJsonDeserializer;
 
+/**
+ * Kafka message configuration.
+ */
 @EnableKafka
 @Configuration
 @Profile("messaging")
 public class KafkaMessageConfig {
 
   @Bean
-  ConcurrentKafkaListenerContainerFactory<String, Event> kafkaListenerContainerFactory(
-    KafkaProperties kafkaProperties
-  ) {
-    ConcurrentKafkaListenerContainerFactory<String, Event> factory = new ConcurrentKafkaListenerContainerFactory<>();
+  ConcurrentKafkaListenerContainerFactory<String, Event> kafkaListenerContainerFactory(KafkaProperties kafkaProperties) {
+
+    final ConcurrentKafkaListenerContainerFactory<String, Event> factory = new ConcurrentKafkaListenerContainerFactory<>();
     factory.setBatchListener(true);
     factory.setConsumerFactory(jsonNodeConsumerFactory(kafkaProperties));
 
     return factory;
   }
 
-  private ConsumerFactory<String, Event> jsonNodeConsumerFactory(
-    KafkaProperties kafkaProperties
-  ) {
-    JacksonJsonDeserializer<Event> deserializer = new JacksonJsonDeserializer<>(Event.class);
-    Map<String, Object> config = new HashMap<>(kafkaProperties.buildConsumerProperties());
+  /**
+   * JSON node consumer.
+   *
+   * @param kafkaProperties The kafka settings.
+   *
+   * @return The built consumer factory.
+   */
+  private ConsumerFactory<String, Event> jsonNodeConsumerFactory(KafkaProperties kafkaProperties) {
+
+    final JacksonJsonDeserializer<Event> deserializer = new JacksonJsonDeserializer<>(Event.class);
+
+    final Map<String, Object> config = new HashMap<>(kafkaProperties.buildConsumerProperties());
     config.put(KEY_DESERIALIZER_CLASS_CONFIG, StringDeserializer.class);
     config.put(VALUE_DESERIALIZER_CLASS_CONFIG, deserializer);
 
