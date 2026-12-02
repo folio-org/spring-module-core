@@ -127,7 +127,9 @@ public class SchemaService implements InitializingBean {
       domainPackages.add(additionalDomainPackage);
     }
 
-    if (tenantProperties.isInitializeDefaultTenant()) {
+    // TODO: this needs a hook to perform additional tasks, such as dropping and recreating existing schemas on first run (so, store a variable that manages this state).
+
+    if (tenantProperties.getInitializeDefaultTenant()) {
       final String tenant = tenantProperties.getDefaultTenant();
 
       if (tenant == null) {
@@ -155,7 +157,7 @@ public class SchemaService implements InitializingBean {
         ThreadLocalStorage.setSchema(schema);
         ThreadLocalStorage.setTenant(tenant);
 
-        if (tenantProperties.isRecreateDefaultTenant()) {
+        if (tenantProperties.getRecreateDefaultTenant()) {
           if (schemaExists(connection, settings)) {
             dropSchema(connection, schema);
           }

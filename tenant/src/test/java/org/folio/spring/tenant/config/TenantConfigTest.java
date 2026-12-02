@@ -44,21 +44,6 @@ public class TenantConfigTest {
   }
 
   @Test
-  void isForceTenantWorksTest() {
-    setField(tenantConfig, "forceTenant", true);
-
-    assertEquals(true, tenantConfig.isForceTenant());
-  }
-
-  @Test
-  void setForceTenantWorksTest() {
-    setField(tenantConfig, "forceTenant", false);
-
-    tenantConfig.setForceTenant(true);
-    assertEquals(true, getField(tenantConfig, "forceTenant"));
-  }
-
-  @Test
   void getDefaultTenantWorksTest() {
     setField(tenantConfig, "defaultTenant", VALUE);
 
@@ -77,7 +62,7 @@ public class TenantConfigTest {
   void isInitializeDefaultTenantWorksTest() {
     setField(tenantConfig, "initializeDefaultTenant", true);
 
-    assertEquals(true, tenantConfig.isInitializeDefaultTenant());
+    assertEquals(true, tenantConfig.getInitializeDefaultTenant());
   }
 
   @Test
@@ -92,7 +77,7 @@ public class TenantConfigTest {
   void isRecreateDefaultTenantWorksTest() {
     setField(tenantConfig, "recreateDefaultTenant", true);
 
-    assertEquals(true, tenantConfig.isRecreateDefaultTenant());
+    assertEquals(true, tenantConfig.getRecreateDefaultTenant());
   }
 
   @Test

@@ -76,32 +76,6 @@ public class HibernateTenantIdentifierResolverTest {
   }
 
   @Test
-  void testValidRequestWithNullTenantReturnsDefaultWhenNoForce() {
-    requestContextHolder.when(RequestContextHolder::getRequestAttributes).thenReturn(servletRequestAttributes);
-    lenient().when(servletRequestAttributes.getRequest()).thenReturn(httpServletRequest);
-    lenient().when(httpServletRequest.getHeader(eq(TENANT_HEADER_NAME))).thenReturn(null);
-
-    lenient().when(tenantConfig.isForceTenant()).thenReturn(Boolean.FALSE);
-
-    final String tenant = tenantIdentifierResolver.resolveCurrentTenantIdentifier();
-
-    assertEquals(TENANT_DEFAULT, tenant);
-  }
-
-  @Test
-  void testValidRequestWithNullTenantThrowsErrorOnForce() {
-    requestContextHolder.when(RequestContextHolder::getRequestAttributes).thenReturn(servletRequestAttributes);
-    lenient().when(servletRequestAttributes.getRequest()).thenReturn(httpServletRequest);
-    lenient().when(httpServletRequest.getHeader(eq(TENANT_HEADER_NAME))).thenReturn(null);
-
-    lenient().when(tenantConfig.isForceTenant()).thenReturn(Boolean.TRUE);
-
-    assertThrows(NoTenantHeaderException.class, () -> {
-      tenantIdentifierResolver.resolveCurrentTenantIdentifier();
-    });
-  }
-
-  @Test
   void testResolveWorksWithInvalidRequestAndValidStorage() {
     requestContextHolder.when(RequestContextHolder::getRequestAttributes).thenReturn(servletRequestAttributes);
     lenient().when(servletRequestAttributes.getRequest()).thenReturn(null);

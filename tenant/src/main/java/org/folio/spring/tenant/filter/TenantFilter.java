@@ -1,16 +1,15 @@
 package org.folio.spring.tenant.filter;
 
-import static jakarta.servlet.http.HttpServletResponse.SC_BAD_REQUEST;
-import static jakarta.servlet.http.HttpServletResponse.SC_INTERNAL_SERVER_ERROR;
-
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.sql.SQLException;
+import java.util.Iterator;
 import org.folio.spring.tenant.config.JpaPropertiesHibernateConfig;
 import org.folio.spring.tenant.config.TenantConfig;
+import org.folio.spring.tenant.exception.TenantFilterException;
 import org.folio.spring.tenant.service.SchemaService;
 import org.folio.spring.tenant.storage.ThreadLocalStorage;
 import org.folio.spring.tenant.utility.SchemaUtility;
@@ -56,19 +55,40 @@ public class TenantFilter extends OncePerRequestFilter {
     throws ServletException, IOException
   {
 
-    final String tenant = request.getHeader(tenantConfig.getHeaderName());
+    String tenant = request.getHeader(tenantConfig.getHeaderName());
 
-    // Services, like Operaton's UI, might not have tenant information, so this must not be an error.
     if (tenant == null) {
-      filterChain.doFilter(request, response);
+      final Iterator<String> iter = tenantConfig.getTenantlessPaths().iterator();
+      final String uri = request.getRequestURI();
+      boolean requireTenant = true;
 
-      return;
+      if (uri == null) {
+        LOG.warn("Skipping filtering with NULL URI, tenant is NULL for thread '{}'.", Thread.currentThread().threadId());
+
+        filterChain.doFilter(request, response);
+        return;
+      }
+
+      while (iter.hasNext()) {
+        final String path = iter.next();
+
+        if (uri.startsWith(path)) {
+          requireTenant = false;
+          break;
+        }
+      }
+
+      if (requireTenant) {
+        throw new IllegalArgumentException("Tenant is missing.");
+      } else {
+        LOG.debug("Filtering with tenantless URL '{}', setting default tenant for thread '{}'.", request.getRequestURI(), Thread.currentThread().threadId());
+
+        tenant = tenantConfig.getDefaultTenant();
+      }
     }
 
     if (tenant.isBlank()) {
-      response.sendError(SC_BAD_REQUEST, "Tenant is invalid, must contain more than just white space.");
-
-      return;
+      throw new IllegalArgumentException("Tenant is invalid, must contain more than just white space.");
     }
 
     final String baseSchema = jpaPropertiesHibernateConfig.getDefaultSchema();
@@ -79,7 +99,7 @@ public class TenantFilter extends OncePerRequestFilter {
 
     final String schema = SchemaUtility.buildSchema(tenant, baseSchema);
 
-    LOG.debug("Filtering tenant '{}' and schema '{}' from request into thread local storage for thread '{}'.", tenant, schema, Thread.currentThread().threadId());
+    LOG.debug("Filtering tenant '{}' and schema '{}' from request into TLS for thread '{}'.", tenant, schema, Thread.currentThread().threadId());
 
     try {
       ThreadLocalStorage.setSchema(schema);
@@ -89,8 +109,8 @@ public class TenantFilter extends OncePerRequestFilter {
         schemaService.ensureSchemaExists(schema);
       } catch (SQLException e) {
         LOG.error("Failed to ensure schema '{}' exists for tenant '{}' and thread '{}'.", schema, tenant, Thread.currentThread().threadId());
-        
-        response.sendError(SC_INTERNAL_SERVER_ERROR, "Internal server error.");
+
+        throw new TenantFilterException(String.format("Failed to ensure schema '%s' for tenant '%s' exists.", schema, tenant));
       }
 
       filterChain.doFilter(request, response);
