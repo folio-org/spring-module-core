@@ -29,6 +29,20 @@ public class TenantConfigTest {
   }
 
   @Test
+  void getDefaultTenantWorksTest() {
+    setField(tenantConfig, "defaultTenant", VALUE);
+
+    assertEquals(VALUE, tenantConfig.getDefaultTenant());
+  }
+
+  @Test
+  void getDomainPackagesWorksTest() {
+    setField(tenantConfig, "domainPackages", domainPackages);
+
+    assertEquals(domainPackages, tenantConfig.getDomainPackages());
+  }
+
+  @Test
   void getHeaderNameWorksTest() {
     setField(tenantConfig, "headerName", VALUE);
 
@@ -36,18 +50,24 @@ public class TenantConfigTest {
   }
 
   @Test
-  void setHeaderNameWorksTest() {
-    setField(tenantConfig, "headerName", null);
+  void getInitializeTenantsWorksTest() {
+    setField(tenantConfig, "initializeTenants", true);
 
-    tenantConfig.setHeaderName(VALUE);
-    assertEquals(VALUE, getField(tenantConfig, "headerName"));
+    assertEquals(true, tenantConfig.getInitializeTenants());
   }
 
   @Test
-  void getDefaultTenantWorksTest() {
-    setField(tenantConfig, "defaultTenant", VALUE);
+  void getRecreateTenantsWorksTest() {
+    setField(tenantConfig, "recreateTenants", true);
 
-    assertEquals(VALUE, tenantConfig.getDefaultTenant());
+    assertEquals(true, tenantConfig.getRecreateTenants());
+  }
+
+  @Test
+  void getSchemaScriptsWorksTest() {
+    setField(tenantConfig, "schemaScripts", schemaScripts);
+
+    assertEquals(schemaScripts, tenantConfig.getSchemaScripts());
   }
 
   @Test
@@ -59,43 +79,6 @@ public class TenantConfigTest {
   }
 
   @Test
-  void isInitializeDefaultTenantWorksTest() {
-    setField(tenantConfig, "initializeDefaultTenant", true);
-
-    assertEquals(true, tenantConfig.getInitializeDefaultTenant());
-  }
-
-  @Test
-  void setInitializeDefaultTenantWorksTest() {
-    setField(tenantConfig, "initializeDefaultTenant", false);
-
-    tenantConfig.setInitializeDefaultTenant(true);
-    assertEquals(true, getField(tenantConfig, "initializeDefaultTenant"));
-  }
-
-  @Test
-  void isRecreateDefaultTenantWorksTest() {
-    setField(tenantConfig, "recreateDefaultTenant", true);
-
-    assertEquals(true, tenantConfig.getRecreateDefaultTenant());
-  }
-
-  @Test
-  void setRecreateDefaultTenantWorksTest() {
-    setField(tenantConfig, "recreateDefaultTenant", false);
-
-    tenantConfig.setRecreateDefaultTenant(true);
-    assertEquals(true, getField(tenantConfig, "recreateDefaultTenant"));
-  }
-
-  @Test
-  void getDomainPackagesWorksTest() {
-    setField(tenantConfig, "domainPackages", domainPackages);
-
-    assertEquals(domainPackages, tenantConfig.getDomainPackages());
-  }
-
-  @Test
   void setDomainPackagesWorksTest() {
     setField(tenantConfig, "domainPackages", null);
 
@@ -104,10 +87,27 @@ public class TenantConfigTest {
   }
 
   @Test
-  void getSchemaScriptsWorksTest() {
-    setField(tenantConfig, "schemaScripts", schemaScripts);
+  void setHeaderNameWorksTest() {
+    setField(tenantConfig, "headerName", null);
 
-    assertEquals(schemaScripts, tenantConfig.getSchemaScripts());
+    tenantConfig.setHeaderName(VALUE);
+    assertEquals(VALUE, getField(tenantConfig, "headerName"));
+  }
+
+  @Test
+  void setInitializeTenantsWorksTest() {
+    setField(tenantConfig, "initializeTenants", false);
+
+    tenantConfig.setInitializeTenants(true);
+    assertEquals(true, getField(tenantConfig, "initializeTenants"));
+  }
+
+  @Test
+  void setRecreateTenantsWorksTest() {
+    setField(tenantConfig, "recreateTenants", false);
+
+    tenantConfig.setRecreateTenants(true);
+    assertEquals(true, getField(tenantConfig, "recreateTenants"));
   }
 
   @Test

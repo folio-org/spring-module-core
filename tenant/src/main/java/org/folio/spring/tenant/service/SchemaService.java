@@ -20,11 +20,13 @@ import java.util.HashMap;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.stream.Collectors;
 import org.apache.commons.io.FileUtils;
 import org.apache.commons.io.IOUtils;
 import org.folio.spring.tenant.config.JpaPropertiesHibernateConfig;
 import org.folio.spring.tenant.config.TenantConfig;
+import org.folio.spring.tenant.enums.SchemaState;
 import org.folio.spring.tenant.exception.TenantAlreadyExistsException;
 import org.folio.spring.tenant.exception.TenantDoesNotExistsException;
 import org.folio.spring.tenant.hibernate.HibernateTenantInit;
@@ -153,6 +155,8 @@ public class SchemaService {
 
   private final ResourceLoader resourceLoader;
 
+  private final ConcurrentHashMap<String, SchemaState> schemaStates;
+
   private final SqlTemplateService sqlTemplateService;
 
   private final TenantConfig tenantConfig;
@@ -187,94 +191,148 @@ public class SchemaService {
     this.sqlTemplateService = sqlTemplateService;
     this.tenantConfig = tenantConfig;
 
-    this.domainPackages = new ArrayList<String>();
+    domainPackages = new ArrayList<String>();
     provisioners = new ArrayList<>();
+    schemaStates = new ConcurrentHashMap<>();
   }
 
   /**
    * Populate the provisioners after everything is loaded.
+   *
+   * @throws SQLException On error.
    */
   @EventListener(ContextRefreshedEvent.class)
-  public void contextRefreshedEventInit() {
+  public void contextRefreshedEventInit() throws SQLException {
 
-    domainPackages.add("org.folio.rest.model");
-    for (String additionalDomainPackage : tenantConfig.getDomainPackages()) {
-      domainPackages.add(additionalDomainPackage);
+    addDomainPackages();
+
+    final String tenant = tenantConfig.getDefaultTenant();
+
+    if (tenant == null) {
+      throw new IllegalArgumentException("Default tenant is missing.");
     }
 
-    // TODO: this needs a hook to perform additional tasks, such as dropping and recreating existing schemas on first run (so, store a variable that manages this state).
+    if (tenant.isBlank()) {
+      throw new IllegalArgumentException("Default tenant is invalid, must contain more than just white space.");
+    }
 
-    if (tenantConfig.getInitializeDefaultTenant()) {
-      final String tenant = tenantConfig.getDefaultTenant();
+    final String baseSchema = jpaPropertiesHibernateConfig.getDefaultSchema();
 
-      if (tenant == null) {
-        throw new IllegalArgumentException("Default tenant is missing.");
-      }
+    if (baseSchema == null || baseSchema.trim().isEmpty()) {
+      throw new IllegalArgumentException("The base schema is not and must be defined, such as via DB_SCHEMA.");
+    }
 
-      if (tenant.isBlank()) {
-        throw new IllegalArgumentException("Default tenant is invalid, must contain more than just white space.");
-      }
+    final String schema = buildSchema(tenant, baseSchema);
 
-      final String baseSchema = jpaPropertiesHibernateConfig.getDefaultSchema();
-
-      if (baseSchema == null || baseSchema.trim().isEmpty()) {
-        throw new IllegalArgumentException("The base schema is not and must be defined, such as via DB_SCHEMA.");
-      }
-
-      final String schema = buildSchema(tenant, baseSchema);
-
+    if (tenantConfig.getInitializeTenants()) {
       LOG.debug("Initializing default tenant '{}' and schema '{}' from request into thread local storage for thread '{}'.", tenant, schema, Thread.currentThread().threadId());
 
-      final Map<String, String> settings = getSettings();
+      ThreadLocalStorage.setSchema(schema);
+      ThreadLocalStorage.setTenant(tenant);
 
-      try (final Connection connection = getConnection(settings)) {
-
-        ThreadLocalStorage.setSchema(schema);
-        ThreadLocalStorage.setTenant(tenant);
-
-        if (tenantConfig.getRecreateDefaultTenant()) {
-          if (schemaExists(connection, settings)) {
-            dropSchema(connection, schema);
-          }
-
-          initializeSchema(connection, schema, settings);
-        } else if (!schemaExists(connection, settings)) {
-          initializeSchema(connection, schema, settings);
-        }
-
-        handleProvisioning();
-      } catch (Exception e) {
-        throw new RuntimeException(e);
-      } finally {
+      try {
+        initializeTenantSchema(tenant, schema);
+      }
+      finally {
         ThreadLocalStorage.removeSchema();
         ThreadLocalStorage.removeTenant();
       }
+    } else {
+      final Map<String, String> settings = getSettings();
+
+      final SchemaState state;
+      try (final Connection connection = getConnection(settings)) {
+        if (schemaExists(connection, schema)) {
+          state = SchemaState.EXISTS;
+        } else {
+          state = SchemaState.NONE;
+        }
+      }
+
+      schemaStates.computeIfAbsent(tenant, key -> state);
+    }
+
+    handleProvisioning();
+  }
+
+  /**
+   * Conditionally initialize the schema for the given tenant.
+   *
+   * @param tenant The tenant name.
+   * @param schema The schema name.
+   */
+  public void initializeTenantSchema(String tenant, String schema) {
+
+    if (!tenantConfig.getInitializeTenants()) return;
+
+    final Map<String, String> settings = getSettings();
+    final SchemaState state = schemaStates.getOrDefault(tenant, SchemaState.NONE);
+
+    if (SchemaState.BUILT.equals(state)) return;
+    if (SchemaState.EXISTS.equals(state) && !tenantConfig.getRecreateTenants()) return;
+
+    try (final Connection connection = getConnection(settings)) {
+
+      if (tenantConfig.getRecreateTenants()) {
+        LOG.debug("Dropping and re-creating schema '{}' for tenant '{}'.", schema, tenant);
+
+        if (schemaExists(connection, schema)) {
+          dropSchema(connection, schema);
+        }
+
+        initializeSchema(connection, schema, settings);
+
+        schemaStates.computeIfAbsent(tenant, key -> SchemaState.BUILT);
+      } else if (schemaExists(connection, schema)) {
+        schemaStates.computeIfAbsent(tenant, key -> SchemaState.EXISTS);
+      } else {
+        LOG.debug("Creating schema '{}' for tenant '{}'.", schema, tenant);
+
+        initializeSchema(connection, schema, settings);
+
+        schemaStates.computeIfAbsent(tenant, key -> SchemaState.BUILT);
+      }
+    } catch (Exception e) {
+      throw new RuntimeException(e);
     }
   }
 
+  /**
+   * Create the tenant schema.
+   *
+   * @throws SQLException On error.
+   * @throws IOException  On error.
+   */
   public void createTenant() throws SQLException, IOException {
 
     final Map<String, String> settings = getSettings();
+    final String schema = ThreadLocalStorage.getSchema();
 
     try (final Connection connection = getConnection(settings)) {
-      if (schemaExists(connection, settings)) {
+      if (schemaExists(connection, schema)) {
         throw new TenantAlreadyExistsException("Tenant already exists: " + ThreadLocalStorage.getTenant());
       }
 
-      initializeSchema(connection, ThreadLocalStorage.getSchema(), settings);
+      initializeSchema(connection, schema, settings);
     }
   }
 
+  /**
+   * Delete the tenant schema.
+   *
+   * @throws SQLException On error.
+   */
   public void deleteTenant() throws SQLException {
 
     final Map<String, String> settings = getSettings();
+    final String schema = ThreadLocalStorage.getSchema();
 
     try (final Connection connection = getConnection(settings)) {
-      if (!schemaExists(connection, settings)) {
+      if (!schemaExists(connection, schema)) {
         throw new TenantDoesNotExistsException("Tenant does not exist: " + ThreadLocalStorage.getTenant());
       }
 
-      dropSchema(connection, getSchema(settings));
+      dropSchema(connection, schema);
     }
   }
 
@@ -291,47 +349,30 @@ public class SchemaService {
     final Map<String, String> settings = getSettings();
 
     try (final Connection connection = getConnection(settings)) {
-      if (!schemaExists(connection, settings)) {
+      if (!schemaExists(connection, schema)) {
         initializeSchema(connection, schema, settings);
       }
     }
   }
 
   /**
-   * Handle provisioning.
-   *
-   * @throws SQLException On error.
+   * Add the domain packages.
    */
-  private void handleProvisioning() throws SQLException {
+  private void addDomainPackages() {
 
-    provisioners.clear();
-
-    final List<TenantProvisioner> classes = forDefaultResourceLocation(getClass().getClassLoader())
-      .load(
-        TenantProvisioner.class,
-        ArgumentResolver
-          .of(ApplicationContext.class, applicationContext)
-      );
-
-    provisioners.addAll(classes);
-
-    final String names = classes.stream()
-      .map(tdp -> tdp.getClass().getSimpleName())
-      .collect(Collectors.joining(", "));
-
-    LOG.debug("Loaded {} provisioners: {}.", provisioners.size(), names);
-
-    final Iterator<TenantProvisioner> iter = provisioners.iterator();
-
-    while (iter.hasNext()) {
-      final TenantProvisioner tenantProvisioner = iter.next();
-
-      LOG.debug("Operating provisioner: {}.", tenantProvisioner.getClass().getSimpleName());
-
-      tenantProvisioner.provision();
+    domainPackages.add("org.folio.rest.model");
+    for (String additionalDomainPackage : tenantConfig.getDomainPackages()) {
+      domainPackages.add(additionalDomainPackage);
     }
   }
 
+  /**
+   * Add the entities.
+   *
+   * @param sources The meta data sources.
+   *
+   * @return The updated meta data sources.
+   */
   private MetadataSources addEntities(MetadataSources sources) {
 
     final ClassPathScanningCandidateComponentProvider scanner = new ClassPathScanningCandidateComponentProvider(false);
@@ -347,6 +388,13 @@ public class SchemaService {
     return sources;
   }
 
+  /**
+   * Build the meta data implementor.
+   *
+   * @param settings The settings.
+   *
+   * @return The meta data implementor.
+   */
   private MetadataImplementor buildMetadata(Map<String, String> settings) {
 
     final Map<String, Object> settings2 = Map.copyOf(settings);
@@ -356,6 +404,15 @@ public class SchemaService {
     return (MetadataImplementor) sources.getMetadataBuilder().build();
   }
 
+  /**
+   * Create additonal schema.
+   *
+   * @param connection The connection.
+   * @param schema     The schema name.
+   *
+   * @throws SQLException On error.
+   * @throws IOException  On error.
+   */
   private void createAdditionalSchema(Connection connection, String schema) throws SQLException, IOException {
     try (final Statement statement = connection.createStatement()) {
       statement.execute(sqlTemplateService.templateSelectSchemaSql(schema));
@@ -406,6 +463,14 @@ public class SchemaService {
     schemaExport.create(EnumSet.of(TargetType.DATABASE), metadata);
   }
 
+  /**
+   * Drop the schema.
+   *
+   * @param connection The connection.
+   * @param schema     The schema name.
+   *
+   * @throws SQLException On error.
+   */
   private void dropSchema(Connection connection, String schema) throws SQLException {
     try (final Statement statement = connection.createStatement()) {
       statement.executeUpdate(String.format("DROP SCHEMA IF EXISTS %s CASCADE;", schema));
@@ -425,6 +490,11 @@ public class SchemaService {
     return settings.get(HIBERNATE_DEFAULT_SCHEMA);
   }
 
+  /**
+   * Load the settings.
+   *
+   * @return The settings map.
+   */
   private Map<String, String> getSettings() {
 
     String ddlAuto = hibernateProperties.getDdlAuto();
@@ -449,12 +519,57 @@ public class SchemaService {
     return settings;
   }
 
+  /**
+   * Get the connection from the driver manager.
+   *
+   * @param settings The settings.
+   *
+   * @return The new connection.
+   *
+   * @throws SQLException On error.
+   */
   private Connection getConnection(Map<String, String> settings) throws SQLException {
+
     final String jdbcUrl = settings.get(HIBERNATE_CONNECTION_URL);
     final String username = settings.get(HIBERNATE_CONNECTION_USERNAME);
     final String password = settings.get(HIBERNATE_CONNECTION_PASSWORD);
 
     return DriverManager.getConnection(jdbcUrl, username, password);
+  }
+
+  /**
+   * Handle provisioning.
+   *
+   * @throws SQLException On error.
+   */
+  private void handleProvisioning() throws SQLException {
+
+    provisioners.clear();
+
+    final List<TenantProvisioner> classes = forDefaultResourceLocation(getClass().getClassLoader())
+      .load(
+        TenantProvisioner.class,
+        ArgumentResolver
+          .of(ApplicationContext.class, applicationContext)
+      );
+
+    provisioners.addAll(classes);
+
+    final String names = classes.stream()
+      .map(tdp -> tdp.getClass().getSimpleName())
+      .collect(Collectors.joining(", "));
+
+    LOG.debug("Loaded {} provisioners: {}.", provisioners.size(), names);
+
+    final Iterator<TenantProvisioner> iter = provisioners.iterator();
+
+    while (iter.hasNext()) {
+      final TenantProvisioner tenantProvisioner = iter.next();
+
+      LOG.debug("Operating provisioner: {}.", tenantProvisioner.getClass().getSimpleName());
+
+      tenantProvisioner.provision();
+    }
   }
 
   /**
@@ -470,8 +585,6 @@ public class SchemaService {
   private void initializeSchema(Connection connection, String schema, Map<String, String> settings) throws SQLException, IOException {
 
     settings.put(HIBERNATE_DEFAULT_SCHEMA, schema);
-
-    if (schemaExists(connection, settings)) return;
 
     createSchema(connection, schema);
     createTables(settings);
@@ -501,16 +614,16 @@ public class SchemaService {
    * Check if schema exists.
    *
    * @param connection The connection.
-   * @param settings   The settings.
+   * @param schema     The schema name.
    *
    * @return TRUE on exists, FALSE otherwise.
    *
    * @throws SQLException On error.
    */
-  private boolean schemaExists(Connection connection, Map<String, String> settings) throws SQLException {
+  private boolean schemaExists(Connection connection, String schema) throws SQLException {
 
     try (final PreparedStatement statement = connection.prepareStatement(QUERY_SELECT_EXISTS_SCHEMA)) {
-      statement.setString(1, getSchema(settings));
+      statement.setString(1, schema);
 
       final ResultSet resultSet = statement.executeQuery();
       if (resultSet.next()) {

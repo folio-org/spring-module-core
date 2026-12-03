@@ -23,9 +23,9 @@ public class TenantConfig implements Serializable {
 
   private String headerName = "X-Okapi-Tenant";
 
-  private boolean initializeDefaultTenant = false;
+  private boolean initializeTenants = false;
 
-  private boolean recreateDefaultTenant = false;
+  private boolean recreateTenants = false;
 
   private List<String> schemaScripts = new ArrayList<>();
 
@@ -59,21 +59,21 @@ public class TenantConfig implements Serializable {
   }
 
   /**
-   * Get the initialize default tenant.
+   * Get the initialize tenants.
    *
    * @return The value.
    */
-  public boolean getInitializeDefaultTenant() {
-    return initializeDefaultTenant;
+  public boolean getInitializeTenants() {
+    return initializeTenants;
   }
 
   /**
-   * Get the recreate default tenant.
+   * Get the recreate tenants.
    *
    * @return The value.
    */
-  public boolean getRecreateDefaultTenant() {
-    return recreateDefaultTenant;
+  public boolean getRecreateTenants() {
+    return recreateTenants;
   }
 
   /**
@@ -122,21 +122,21 @@ public class TenantConfig implements Serializable {
   }
 
   /**
-   * Set the initialize default tenant.
+   * Set the initialize tenants.
    *
-   * @param initializeDefaultTenant The new value.
+   * @param initializeTenants The new value.
    */
-  public void setInitializeDefaultTenant(boolean initializeDefaultTenant) {
-    this.initializeDefaultTenant = initializeDefaultTenant;
+  public void setInitializeTenants(boolean initializeTenants) {
+    this.initializeTenants = initializeTenants;
   }
 
   /**
-   * Set the recreate default tenant.
+   * Set the recreate tenants.
    *
-   * @param recreateDefaultTenant The new value.
+   * @param recreateTenants The new value.
    */
-  public void setRecreateDefaultTenant(boolean recreateDefaultTenant) {
-    this.recreateDefaultTenant = recreateDefaultTenant;
+  public void setRecreateTenants(boolean recreateTenants) {
+    this.recreateTenants = recreateTenants;
   }
 
   /**
