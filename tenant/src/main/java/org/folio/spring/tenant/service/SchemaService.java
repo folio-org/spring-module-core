@@ -1,6 +1,7 @@
 package org.folio.spring.tenant.service;
 
 import static org.folio.spring.tenant.utility.SchemaUtility.buildSchema;
+import static org.folio.spring.tenant.utility.SchemaUtility.validateSchema;
 import static org.springframework.core.io.support.SpringFactoriesLoader.forDefaultResourceLocation;
 
 import jakarta.persistence.Entity;
@@ -128,7 +129,7 @@ public class SchemaService {
   /**
    * The selects schema exists query.
    */
-  public static final String QUERY_SELECT_EXISTS_SCHEMA = "SELECT EXISTS(SELECT 1 FROM information_schema.schemata WHERE schema_name = ?)";
+  public static final String QUERY_SELECT_EXISTS_SCHEMA = "SELECT 1 FROM information_schema.schemata WHERE schema_name = ?";
 
   /**
    * The packages to scan string for the entity manager.
@@ -256,48 +257,6 @@ public class SchemaService {
   }
 
   /**
-   * Conditionally initialize the schema for the given tenant.
-   *
-   * @param tenant The tenant name.
-   * @param schema The schema name.
-   */
-  public void initializeTenantSchema(String tenant, String schema) {
-
-    if (!tenantConfig.getInitializeTenants()) return;
-
-    final Map<String, String> settings = getSettings();
-    final SchemaState state = schemaStates.getOrDefault(tenant, SchemaState.NONE);
-
-    if (SchemaState.BUILT.equals(state)) return;
-    if (SchemaState.EXISTS.equals(state) && !tenantConfig.getRecreateTenants()) return;
-
-    try (final Connection connection = getConnection(settings)) {
-
-      if (tenantConfig.getRecreateTenants()) {
-        LOG.debug("Dropping and re-creating schema '{}' for tenant '{}'.", schema, tenant);
-
-        if (schemaExists(connection, schema)) {
-          dropSchema(connection, schema);
-        }
-
-        initializeSchema(connection, schema, settings);
-
-        schemaStates.computeIfAbsent(tenant, key -> SchemaState.BUILT);
-      } else if (schemaExists(connection, schema)) {
-        schemaStates.computeIfAbsent(tenant, key -> SchemaState.EXISTS);
-      } else {
-        LOG.debug("Creating schema '{}' for tenant '{}'.", schema, tenant);
-
-        initializeSchema(connection, schema, settings);
-
-        schemaStates.computeIfAbsent(tenant, key -> SchemaState.BUILT);
-      }
-    } catch (Exception e) {
-      throw new RuntimeException(e);
-    }
-  }
-
-  /**
    * Create the tenant schema.
    *
    * @throws SQLException On error.
@@ -306,14 +265,27 @@ public class SchemaService {
   public void createTenant() throws SQLException, IOException {
 
     final Map<String, String> settings = getSettings();
+    final String tenant = ThreadLocalStorage.getTenant();
     final String schema = ThreadLocalStorage.getSchema();
 
     try (final Connection connection = getConnection(settings)) {
       if (schemaExists(connection, schema)) {
-        throw new TenantAlreadyExistsException("Tenant already exists: " + ThreadLocalStorage.getTenant());
+        if (tenantConfig.getRecreateTenants()) {
+          LOG.warn("Creating tenant '{}' over existing schema '{}' because re-create tenants is set to TRUE.", tenant, schema);
+        } else {
+          throw new TenantAlreadyExistsException(String.format("Tenant '%s' already exists.", tenant));
+        }
       }
 
-      initializeSchema(connection, schema, settings);
+      final Iterator<TenantProvisioner> iter = provisioners.iterator();
+
+      while (iter.hasNext()) {
+        final TenantProvisioner tenantProvisioner = iter.next();
+
+        LOG.debug("Operating provisioner, create tenant '{}': {}.", tenant, tenantProvisioner.getClass().getSimpleName());
+
+        tenantProvisioner.createTenant(connection, tenant, schema);
+      }
     }
   }
 
@@ -325,14 +297,51 @@ public class SchemaService {
   public void deleteTenant() throws SQLException {
 
     final Map<String, String> settings = getSettings();
+    final String tenant = ThreadLocalStorage.getTenant();
     final String schema = ThreadLocalStorage.getSchema();
 
     try (final Connection connection = getConnection(settings)) {
       if (!schemaExists(connection, schema)) {
-        throw new TenantDoesNotExistsException("Tenant does not exist: " + ThreadLocalStorage.getTenant());
+        throw new TenantDoesNotExistsException(String.format("Tenant '%s' does not exist.", tenant));
       }
 
-      dropSchema(connection, schema);
+      final Iterator<TenantProvisioner> iter = provisioners.iterator();
+
+      while (iter.hasNext()) {
+        final TenantProvisioner tenantProvisioner = iter.next();
+
+        LOG.debug("Operating provisioner, deleting tenant '{}': {}.", tenant, tenantProvisioner.getClass().getSimpleName());
+
+        tenantProvisioner.deleteTenant(connection, tenant, schema);
+      }
+    }
+  }
+
+  /**
+   * Remove the schema state for the given tenant, if it exists.
+   *
+   * This should only be done after deleting the schema.
+   *
+   * @param tenant The tenant name.
+   */
+  public void deleteTenentSchemaState(String tenant) {
+    schemaStates.remove(tenant);
+  }
+
+  /**
+   * Drop the schema.
+   *
+   * @param connection The connection.
+   * @param schema     The schema name.
+   *
+   * @throws SQLException On error.
+   */
+  @SuppressWarnings("java:S2077") // Suppress "Make sure using dynamically formatted SQL query is safe here" false positive because schema is validated using the SchemaUtility.
+  public void dropSchema(Connection connection, String schema) throws SQLException {
+    validateSchema(schema);
+
+    try (final Statement statement = connection.createStatement()) {
+      statement.executeUpdate(String.format("DROP SCHEMA IF EXISTS %s CASCADE", schema));
     }
   }
 
@@ -353,6 +362,76 @@ public class SchemaService {
         initializeSchema(connection, schema, settings);
       }
     }
+  }
+
+  /**
+   * Conditionally initialize the schema for the given tenant.
+   *
+   * @param tenant The tenant name.
+   * @param schema The schema name.
+   */
+  public void initializeTenantSchema(String tenant, String schema) {
+
+    final Map<String, String> settings = getSettings();
+    final SchemaState state = schemaStates.getOrDefault(tenant, SchemaState.NONE);
+
+    if (SchemaState.BUILT.equals(state)) return;
+    if (SchemaState.EXISTS.equals(state) && !tenantConfig.getRecreateTenants()) return;
+
+    try (final Connection connection = getConnection(settings)) {
+
+      if (schemaExists(connection, schema)) {
+        if (tenantConfig.getRecreateTenants()) {
+          if (schemaExists(connection, schema)) {
+            dropSchema(connection, schema);
+          }
+
+          initializeSchema(connection, schema, settings);
+
+          schemaStates.computeIfAbsent(tenant, key -> SchemaState.BUILT);
+        } else {
+          schemaStates.computeIfAbsent(tenant, key -> SchemaState.EXISTS);
+        }
+      } else {
+        LOG.debug("Creating schema '{}' for tenant '{}'.", schema, tenant);
+
+        initializeSchema(connection, schema, settings);
+
+        schemaStates.computeIfAbsent(tenant, key -> SchemaState.BUILT);
+      }
+    } catch (Exception e) {
+      throw new RuntimeException(e);
+    }
+  }
+
+  /**
+   * Check if schema exists.
+   *
+   * @param connection The connection.
+   * @param schema     The schema name.
+   *
+   * @return TRUE on exists, FALSE otherwise.
+   *
+   * @throws SQLException On error.
+   */
+  public boolean schemaExists(Connection connection, String schema) throws SQLException {
+
+    try (final PreparedStatement statement = connection.prepareStatement(QUERY_SELECT_EXISTS_SCHEMA)) {
+      statement.setString(1, schema);
+
+      final ResultSet resultSet = statement.executeQuery();
+      return resultSet.next();
+    }
+  }
+
+  /**
+   * Set the given schema state for the given tenant.
+   *
+   * @param tenant      The tenant name.
+   * @param schemaState The schema state.
+   */
+  public void setTenantSchemaState(String tenant, SchemaState schemaState) {
+    schemaStates.computeIfAbsent(tenant, key -> schemaState);
   }
 
   /**
@@ -461,20 +540,6 @@ public class SchemaService {
     final SchemaExport schemaExport = new SchemaExport();
 
     schemaExport.create(EnumSet.of(TargetType.DATABASE), metadata);
-  }
-
-  /**
-   * Drop the schema.
-   *
-   * @param connection The connection.
-   * @param schema     The schema name.
-   *
-   * @throws SQLException On error.
-   */
-  private void dropSchema(Connection connection, String schema) throws SQLException {
-    try (final Statement statement = connection.createStatement()) {
-      statement.executeUpdate(String.format("DROP SCHEMA IF EXISTS %s CASCADE;", schema));
-    }
   }
 
   /**
@@ -607,30 +672,6 @@ public class SchemaService {
   private void initializeData(Connection connection, String schema) throws SQLException {
     try (final Statement statement = connection.createStatement()) {
       statement.execute(sqlTemplateService.templateImportSql(schema));
-    }
-  }
-
-  /**
-   * Check if schema exists.
-   *
-   * @param connection The connection.
-   * @param schema     The schema name.
-   *
-   * @return TRUE on exists, FALSE otherwise.
-   *
-   * @throws SQLException On error.
-   */
-  private boolean schemaExists(Connection connection, String schema) throws SQLException {
-
-    try (final PreparedStatement statement = connection.prepareStatement(QUERY_SELECT_EXISTS_SCHEMA)) {
-      statement.setString(1, schema);
-
-      final ResultSet resultSet = statement.executeQuery();
-      if (resultSet.next()) {
-        return resultSet.getBoolean(1);
-      }
-
-      return false;
     }
   }
 

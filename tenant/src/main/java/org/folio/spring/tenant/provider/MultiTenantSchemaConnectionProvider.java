@@ -90,29 +90,32 @@ public class MultiTenantSchemaConnectionProvider implements MultiTenantConnectio
   public Connection getConnection(String tenant) throws SQLException {
 
     final Connection connection = dataSource.getConnection();
-    String schema = ThreadLocalStorage.getSchema();
-
-    if (schema == null) {
-      final String baseSchema = jpaPropertiesHibernateConfig.getDefaultSchema();
-
-      if (baseSchema == null || baseSchema.trim().isEmpty()) {
-        throw new IllegalArgumentException("The base schema is not and must be defined, such as via DB_SCHEMA.");
-      }
-
-      schema = SchemaUtility.buildSchema(tenant, baseSchema);
-
-      ThreadLocalStorage.setSchema(schema);
-    }
 
     try {
+      String schema = ThreadLocalStorage.getSchema();
+
+      if (schema == null) {
+        final String baseSchema = jpaPropertiesHibernateConfig.getDefaultSchema();
+
+        if (baseSchema == null || baseSchema.trim().isEmpty()) {
+          throw new IllegalArgumentException("The base schema is not and must be defined, such as via DB_SCHEMA.");
+        }
+
+        schema = SchemaUtility.buildSchema(tenant, baseSchema);
+
+        ThreadLocalStorage.setSchema(schema);
+      }
+
       setSearchPathSchema(tenant, connection, schema);
-    } catch (SQLException e) {
+
+      LOG.debug("Requesting connection for tenant '{}', TLS schema '{}', and connection schema of '{}'.", tenant, schema, connection.getSchema());
+    } catch (Exception e) {
+      releaseAnyConnection(connection);
+
       final String platform = springSqlInitConfig.getPlatform();
 
       throw new HibernateException(String.format("Could not alter JDBC connection to use schema for tenant '%s' on platform '%s'.", tenant, platform), e);
     }
-
-    LOG.debug("Requesting connection for tenant '{}', TLS schema '{}', and connection schema of '{}'.", tenant, schema, connection.getSchema());
 
     return connection;
   }
