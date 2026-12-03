@@ -14,8 +14,8 @@ public class FolioSpringSupportConfig {
    *
    * @return A stubbed out object.
    */
-  @Bean("folioTenantControiller")
-  Object folioTenantControiller() {
+  @Bean("folioTenantController")
+  Object folioTenantController() {
 
     return new Object();
   }
