@@ -8,7 +8,6 @@ import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
-import static org.springframework.test.util.ReflectionTestUtils.setField;
 
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
@@ -30,12 +29,6 @@ public class MultiTenantSchemaConnectionProviderTest {
   private static final String TENANT = "testTenant";
 
   private static final String SCHEMA = "testSchema";
-
-  private static final String PLATFORM = "platform";
-
-  private static final String PLATFORM_H2 = "h2";
-
-  private static final String PLATFORM_POSTGRES = "postgres";
 
   private static final SQLException SQL_EXC = new SQLException("failure");
 
@@ -72,7 +65,6 @@ public class MultiTenantSchemaConnectionProviderTest {
   @Test
   void testGetConnectionWorks() throws SQLException {
     when(statement.execute(any())).thenReturn(Boolean.TRUE);
-    setField(multiTenantSchemaConnectionProvider, PLATFORM, PLATFORM_POSTGRES);
 
     final Connection getConnection = multiTenantSchemaConnectionProvider.getConnection(TENANT);
 
@@ -84,7 +76,6 @@ public class MultiTenantSchemaConnectionProviderTest {
   @Test
   void testGetConnectionThrowsOnFailedExecution() throws SQLException {
     when(statement.execute(any())).thenThrow(SQL_EXC);
-    setField(multiTenantSchemaConnectionProvider, PLATFORM, PLATFORM_POSTGRES);
 
     assertThrows(HibernateException.class, () -> {
       multiTenantSchemaConnectionProvider.getConnection(TENANT);
@@ -94,7 +85,6 @@ public class MultiTenantSchemaConnectionProviderTest {
   @Test
   void testReleaseConnectionWorks() throws SQLException {
     when(statement.execute(any())).thenReturn(Boolean.TRUE);
-    setField(multiTenantSchemaConnectionProvider, PLATFORM, PLATFORM_POSTGRES);
 
     multiTenantSchemaConnectionProvider.releaseConnection(TENANT, connection);
 
@@ -104,7 +94,6 @@ public class MultiTenantSchemaConnectionProviderTest {
   @Test
   void testReleaseConnectionThrowsOnFailedExecution() throws SQLException {
     when(statement.execute(any())).thenThrow(SQL_EXC);
-    setField(multiTenantSchemaConnectionProvider, PLATFORM, PLATFORM_POSTGRES);
 
     assertThrows(HibernateException.class, () -> {
       multiTenantSchemaConnectionProvider.releaseConnection(TENANT, connection);
@@ -131,7 +120,6 @@ public class MultiTenantSchemaConnectionProviderTest {
     throws SQLException, NoSuchMethodException, IllegalAccessException, InvocationTargetException {
   
     when(statement.execute(any())).thenReturn(Boolean.TRUE);
-    setField(multiTenantSchemaConnectionProvider, PLATFORM, PLATFORM_H2);
 
     final Method method = MultiTenantSchemaConnectionProvider.class.getDeclaredMethod("connectionPlatformSelectSchema", String.class, Connection.class);
     method.setAccessible(true);
@@ -148,7 +136,6 @@ public class MultiTenantSchemaConnectionProviderTest {
     throws SQLException, NoSuchMethodException, IllegalAccessException, InvocationTargetException {
   
     when(statement.execute(any())).thenReturn(Boolean.TRUE);
-    setField(multiTenantSchemaConnectionProvider, PLATFORM, PLATFORM_POSTGRES);
 
     final Method method = MultiTenantSchemaConnectionProvider.class.getDeclaredMethod("connectionPlatformSelectSchema", String.class, Connection.class);
     method.setAccessible(true);
@@ -163,8 +150,6 @@ public class MultiTenantSchemaConnectionProviderTest {
   @Test
   void testConnectionSelectThrowsOnUnknownPlatform()
     throws NoSuchMethodException {
-
-    setField(multiTenantSchemaConnectionProvider, PLATFORM, "UNKNOWN");
 
     final Method method = MultiTenantSchemaConnectionProvider.class.getDeclaredMethod("connectionPlatformSelectSchema", String.class, Connection.class);
     method.setAccessible(true);
