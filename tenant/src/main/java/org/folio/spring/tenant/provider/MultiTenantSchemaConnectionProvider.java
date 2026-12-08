@@ -27,6 +27,10 @@ public class MultiTenantSchemaConnectionProvider implements MultiTenantConnectio
 
   private static final long serialVersionUID = 5748544845255283079L;
 
+  private static final String H2 = "h2";
+
+  private static final String POSTGRESQL = "postgres";
+
   private final transient DataSource dataSource;
 
   private final transient JpaPropertiesHibernateConfig jpaPropertiesHibernateConfig;
@@ -90,29 +94,28 @@ public class MultiTenantSchemaConnectionProvider implements MultiTenantConnectio
   public Connection getConnection(String tenant) throws SQLException {
 
     final Connection connection = dataSource.getConnection();
+    final String platform = springSqlInitConfig.getPlatform();
 
-    try {
-      String schema = ThreadLocalStorage.getSchema();
+    String schema = ThreadLocalStorage.getSchema();
 
-      if (schema == null) {
-        final String baseSchema = jpaPropertiesHibernateConfig.getDefaultSchema();
+    if (schema == null) {
+      final String baseSchema = jpaPropertiesHibernateConfig.getDefaultSchema();
 
-        if (baseSchema == null || baseSchema.trim().isEmpty()) {
-          throw new IllegalArgumentException("The base schema is not and must be defined, such as via DB_SCHEMA.");
-        }
-
-        schema = SchemaUtility.buildSchema(tenant, baseSchema);
-
-        ThreadLocalStorage.setSchema(schema);
+      if (baseSchema == null || baseSchema.trim().isEmpty()) {
+        throw new IllegalArgumentException(String.format("The base schema is not and must be defined, such as via DB_SCHEMA, tenant is '%s', platform is '%s'.", tenant, platform));
       }
 
+      schema = SchemaUtility.buildSchema(tenant, baseSchema);
+
+      ThreadLocalStorage.setSchema(schema);
+    }
+
+    try {
       setSearchPathSchema(tenant, connection, schema);
 
       LOG.debug("Requesting connection for tenant '{}', TLS schema '{}', and connection schema of '{}'.", tenant, schema, connection.getSchema());
     } catch (Exception e) {
       releaseAnyConnection(connection);
-
-      final String platform = springSqlInitConfig.getPlatform();
 
       throw new HibernateException(String.format("Could not alter JDBC connection to use schema for tenant '%s' on platform '%s'.", tenant, platform), e);
     }
@@ -131,6 +134,8 @@ public class MultiTenantSchemaConnectionProvider implements MultiTenantConnectio
 
     LOG.debug("Releasing **ANY** connection, TLS tenant is '{}' and TLS schema is '{}', and connection schema is '{}'.", ThreadLocalStorage.getTenant(), ThreadLocalStorage.getSchema(), connection.getSchema());
 
+    final String platform = springSqlInitConfig.getPlatform();
+
     try (final Statement statement = connection.createStatement()) {
       statement.execute("RESET search_path");
     }
@@ -145,6 +150,8 @@ public class MultiTenantSchemaConnectionProvider implements MultiTenantConnectio
   public void releaseConnection(String tenant, Connection connection) throws SQLException {
 
     LOG.debug("Releasing connection for tenant '{}' and TLS schema is '{}', and connection schema is '{}'.", tenant, ThreadLocalStorage.getSchema(), connection.getSchema());
+
+    final String platform = springSqlInitConfig.getPlatform();
 
     try (final Statement statement = connection.createStatement()) {
       statement.execute("RESET search_path");
@@ -197,10 +204,9 @@ public class MultiTenantSchemaConnectionProvider implements MultiTenantConnectio
 
     final String query;
 
-    if ("h2".equalsIgnoreCase(platform)) {
-      query = "USE %s";
-    } else if ("postgres".equalsIgnoreCase(platform)) {
-      connection.setSchema(path);
+    if (H2.equalsIgnoreCase(platform)) {
+      query = "SET search_path TO %s";
+    } else if (POSTGRESQL.equalsIgnoreCase(platform)) {
       query = "SET search_path TO %s";
     } else {
       throw new HibernateException(String.format("Unknown datasource platform '%s'.", platform));
