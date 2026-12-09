@@ -23,13 +23,19 @@ import org.springframework.stereotype.Component;
 @Component
 public class MultiTenantSchemaConnectionProvider implements MultiTenantConnectionProvider<String> {
 
+  /**
+   * The H2 database identifier.
+   */
+  public static final String H2 = "h2";
+
+  /**
+   * The Postgresql database identifier.
+   */
+  public static final String POSTGRESQL = "postgres";
+
   private static final Logger LOG = LoggerFactory.getLogger(MultiTenantSchemaConnectionProvider.class);
 
   private static final long serialVersionUID = 5748544845255283079L;
-
-  private static final String H2 = "h2";
-
-  private static final String POSTGRESQL = "postgres";
 
   private final transient DataSource dataSource;
 
@@ -209,7 +215,7 @@ public class MultiTenantSchemaConnectionProvider implements MultiTenantConnectio
     final String query;
 
     if (H2.equalsIgnoreCase(platform)) {
-      query = "SET search_path TO %s";
+      query = "SET SCHEMA %s";
     } else if (POSTGRESQL.equalsIgnoreCase(platform)) {
       query = "SET search_path TO %s";
     } else {
