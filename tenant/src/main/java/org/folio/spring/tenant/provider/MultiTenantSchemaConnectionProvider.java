@@ -61,7 +61,7 @@ public class MultiTenantSchemaConnectionProvider implements MultiTenantConnectio
 
     String tenant = ThreadLocalStorage.getTenant();
 
-    LOG.debug("Requesting **ANY** connection, TLS tenant is '{}' and TLS schema is '{}'.", tenant, ThreadLocalStorage.getSchema());
+    LOG.debug("Requesting **ANY** connection, TLS tenant is '{}', TLS schema is '{}', and platform is '{}'.", tenant, ThreadLocalStorage.getSchema(), springSqlInitConfig.getPlatform());
 
     if (tenant == null) {
       tenant = tenantConfig.getDefaultTenant();
@@ -136,8 +136,10 @@ public class MultiTenantSchemaConnectionProvider implements MultiTenantConnectio
 
     final String platform = springSqlInitConfig.getPlatform();
 
-    try (final Statement statement = connection.createStatement()) {
-      statement.execute("RESET search_path");
+    if (POSTGRESQL.equalsIgnoreCase(platform)) {
+      try (final Statement statement = connection.createStatement()) {
+        statement.execute("RESET search_path");
+      }
     }
 
     // Drivers that do not support this are ignored, making it safe to do this here.
@@ -153,8 +155,10 @@ public class MultiTenantSchemaConnectionProvider implements MultiTenantConnectio
 
     final String platform = springSqlInitConfig.getPlatform();
 
-    try (final Statement statement = connection.createStatement()) {
-      statement.execute("RESET search_path");
+    if (POSTGRESQL.equalsIgnoreCase(platform)) {
+      try (final Statement statement = connection.createStatement()) {
+        statement.execute("RESET search_path");
+      }
     }
 
     // Drivers that do not support this are ignored, making it safe to do this here.
