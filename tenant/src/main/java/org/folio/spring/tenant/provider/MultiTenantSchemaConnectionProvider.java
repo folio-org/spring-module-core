@@ -148,8 +148,9 @@ public class MultiTenantSchemaConnectionProvider implements MultiTenantConnectio
       }
     }
 
-    // Drivers that do not support this are ignored, making it safe to do this here.
-    connection.setSchema(PUBLIC_SCHEMA);
+    if (POSTGRESQL.equalsIgnoreCase(platform)) {
+      connection.setSchema(PUBLIC_SCHEMA);
+    }
 
     connection.close();
   }
@@ -167,8 +168,9 @@ public class MultiTenantSchemaConnectionProvider implements MultiTenantConnectio
       }
     }
 
-    // Drivers that do not support this are ignored, making it safe to do this here.
-    connection.setSchema(PUBLIC_SCHEMA);
+    if (POSTGRESQL.equalsIgnoreCase(platform)) {
+      connection.setSchema(PUBLIC_SCHEMA);
+    }
 
     connection.close();
   }
@@ -215,15 +217,19 @@ public class MultiTenantSchemaConnectionProvider implements MultiTenantConnectio
     final String query;
 
     if (H2.equalsIgnoreCase(platform)) {
-      query = "SET SCHEMA %s";
+      query = PUBLIC_SCHEMA.equals(path)
+        ? null
+        : "SET SCHEMA %s";
     } else if (POSTGRESQL.equalsIgnoreCase(platform)) {
       query = "SET search_path TO %s";
     } else {
       throw new HibernateException(String.format("Unknown datasource platform '%s'.", platform));
     }
 
-    try (final Statement statement = connection.createStatement()) {
-      statement.execute(String.format(query, path));
+    if (query != null) {
+      try (final Statement statement = connection.createStatement()) {
+        statement.execute(String.format(query, path));
+      }
     }
   }
 

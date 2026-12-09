@@ -195,6 +195,8 @@ public class SchemaService {
     domainPackages = new ArrayList<String>();
     provisioners = new ArrayList<>();
     schemaStates = new ConcurrentHashMap<>();
+
+    System.out.print("\n\n\nDEBUG: initialized SchemaService.\n\n\n");
   }
 
   /**
@@ -204,6 +206,7 @@ public class SchemaService {
    */
   @EventListener(ContextRefreshedEvent.class)
   public void contextRefreshedEventInit() throws SQLException {
+    System.out.print("\n\n\nDEBUG: calling contextRefreshedEventInit().\n\n\n");
 
     addDomainPackages();
 
@@ -349,17 +352,18 @@ public class SchemaService {
    * Ensure that the given schema exists.
    *
    * @param schema The schema name.
+   * @param tenant The tenant name.
    *
    * @throws SQLException On error.
    * @throws IOException  On error.
    */
-  public void ensureSchemaExists(String schema) throws SQLException, IOException {
+  public void ensureSchemaExists(String schema, String tenant) throws SQLException, IOException {
 
     final Map<String, String> settings = getSettings();
 
     try (final Connection connection = getConnection(settings)) {
       if (!schemaExists(connection, schema)) {
-        initializeSchema(connection, schema, settings);
+        initializeSchema(connection, schema, tenant, settings);
       }
     }
   }
@@ -386,16 +390,14 @@ public class SchemaService {
             dropSchema(connection, schema);
           }
 
-          initializeSchema(connection, schema, settings);
+          initializeSchema(connection, schema, tenant, settings);
 
           schemaStates.computeIfAbsent(tenant, key -> SchemaState.BUILT);
         } else {
           schemaStates.computeIfAbsent(tenant, key -> SchemaState.EXISTS);
         }
       } else {
-        LOG.debug("Creating schema '{}' for tenant '{}'.", schema, tenant);
-
-        initializeSchema(connection, schema, settings);
+        initializeSchema(connection, schema, tenant, settings);
 
         schemaStates.computeIfAbsent(tenant, key -> SchemaState.BUILT);
       }
@@ -497,6 +499,7 @@ public class SchemaService {
       statement.execute(sqlTemplateService.templateSelectSchemaSql(schema));
 
       for (final String path : tenantConfig.getSchemaScripts()) {
+        System.out.print("\n\n\nDEBUG: tenantConfig.getSchemaScripts(): " + tenantConfig.getSchemaScripts() + "\n\n\n");
         final Resource resource = resourceLoader.getResource(path);
 
         final File script;
@@ -507,6 +510,8 @@ public class SchemaService {
         } else {
           script = resource.getFile();
         }
+
+        System.out.print("\n\n\nDEBUG: creating additional schema using file: " + script.getAbsolutePath() + "\n\n\n");
 
         statement.execute(FileUtils.readFileToString(script, StandardCharsets.UTF_8));
       }
@@ -642,14 +647,19 @@ public class SchemaService {
    *
    * @param connection The connection.
    * @param schema     The schema name.
+   * @param tenant     The tenant name.
    * @param settings   The settings.
    *
    * @throws SQLException On error.
    * @throws IOException  On error.
    */
-  private void initializeSchema(Connection connection, String schema, Map<String, String> settings) throws SQLException, IOException {
+  private void initializeSchema(Connection connection, String schema, String tenant, Map<String, String> settings) throws SQLException, IOException {
 
     settings.put(HIBERNATE_DEFAULT_SCHEMA, schema);
+
+    LOG.debug("Creating schema '{}' for tenant '{}'.", schema, tenant);
+
+    System.out.print("\n\n\nDEBUG: tenantConfig.getSchemaScripts(): " + tenantConfig.getSchemaScripts() + "\n\n\n");
 
     createSchema(connection, schema);
     createTables(settings);
