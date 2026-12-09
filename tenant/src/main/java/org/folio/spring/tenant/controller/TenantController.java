@@ -6,6 +6,8 @@ import static org.springframework.http.HttpStatus.NO_CONTENT;
 
 import java.io.IOException;
 import java.sql.SQLException;
+import javax.sql.DataSource;
+import org.folio.spring.tenant.interfaces.TenantProvisioner;
 import org.folio.spring.tenant.model.request.TenantAttributes;
 import org.folio.spring.tenant.service.SchemaService;
 import org.springframework.http.MediaType;
@@ -22,16 +24,24 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/_/tenant")
 public class TenantController {
 
+  private final DataSource dataSource;
+
   private final SchemaService schemaService;
+
+  private final TenantProvisioner tenantProvisioner;
 
   /**
    * Initializer.
    *
-   * @param schemaService The schema service.
+   * @param dataSource        The data source.
+   * @param schemaService     The schema service.
+   * @param tenantProvisioner The tenant provisioner.
    */
-  public TenantController(SchemaService schemaService) {
+  public TenantController(DataSource dataSource, SchemaService schemaService, TenantProvisioner tenantProvisioner) {
 
+    this.dataSource = dataSource;
     this.schemaService = schemaService;
+    this.tenantProvisioner = tenantProvisioner;
   }
 
   @PostMapping
@@ -43,7 +53,7 @@ public class TenantController {
       return ResponseEntity.status(406).build();
     }
 
-    schemaService.createTenant();
+    schemaService.createTenant(dataSource, tenantProvisioner);
     return new ResponseEntity<>("Success", CREATED);
   }
 
@@ -55,7 +65,7 @@ public class TenantController {
       return ResponseEntity.status(406).build();
     }
 
-    schemaService.deleteTenant();
+    schemaService.deleteTenant(dataSource, tenantProvisioner);
     return new ResponseEntity<>(NO_CONTENT);
   }
 

@@ -32,11 +32,14 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import java.lang.reflect.Method;
 import java.util.stream.Stream;
+import javax.sql.DataSource;
+import org.folio.spring.tenant.interfaces.TenantProvisioner;
 import org.folio.spring.tenant.service.SchemaService;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -56,16 +59,22 @@ class TenantControllerTest {
 
   private static final String PATH = "/_/tenant";
 
+  @Mock
+  private DataSource dataSource;
+
   @Autowired
   private MockMvc mvc;
 
   @MockitoBean
   private SchemaService schemaService;
 
+  @Mock
+  private TenantProvisioner tenantProvisioner;
+
   @ParameterizedTest
   @MethodSource("provideHeadersBodyStatusForCreate")
   void createPostWorksTest(HttpHeaders headers, String contentType, String accept, MediaType mediaType, MultiValueMap<String, String> parameters, String body, int status) throws Exception {
-    lenient().doNothing().when(schemaService).createTenant();
+    lenient().doNothing().when(schemaService).createTenant(dataSource, tenantProvisioner);
 
     MockHttpServletRequestBuilder request = appendHeaders(post(PATH), headers, contentType, accept);
 
@@ -90,7 +99,7 @@ class TenantControllerTest {
   @ParameterizedTest
   @MethodSource("provideHeadersBodyStatusForDelete")
   void deletePostWorksTest(HttpHeaders headers, String contentType, String accept, MediaType mediaType, MultiValueMap<String, String> parameters, String body, int status) throws Exception {
-    lenient().doNothing().when(schemaService).createTenant();
+    lenient().doNothing().when(schemaService).createTenant(dataSource, tenantProvisioner);
 
     MockHttpServletRequestBuilder request = appendHeaders(delete(PATH), headers, contentType, accept);
 
@@ -113,9 +122,8 @@ class TenantControllerTest {
    *     - int status (response HTTP status code).
    *
    * @throws SecurityException
-   * @throws NoSuchMethodException
    */
-  private static Stream<Arguments> provideGetPatchPut() throws NoSuchMethodException, SecurityException {
+  private static Stream<Arguments> provideGetPatchPut() throws SecurityException {
     String[] contentTypes = { APP_STREAM, TEXT_PLAIN, TEXT_OTHER };
     String[] bodys = { JSON_OBJECT, PLAIN_BODY, TEXT_PLAIN };
     String[] accepts = { APP_JSON, TEXT_OTHER, TEXT_PLAIN, NULL_STR, TEXT_STAR, STAR };
@@ -146,9 +154,8 @@ class TenantControllerTest {
    *     - int status (response HTTP status code).
    *
    * @throws SecurityException
-   * @throws NoSuchMethodException
    */
-  private static Stream<Arguments> provideHeadersBodyStatusForCreate() throws NoSuchMethodException, SecurityException {
+  private static Stream<Arguments> provideHeadersBodyStatusForCreate() throws SecurityException {
     Stream<Arguments> stream1 = Stream.of(
       Arguments.of(OKAPI_HEAD_NO_URL, APP_JSON, APP_JSON,   MT_TEXT_PLAIN, NO_PARAM, JSON_OBJECT, 406),
       Arguments.of(OKAPI_HEAD_NO_URL, APP_JSON, TEXT_OTHER, MT_TEXT_PLAIN, NO_PARAM, JSON_OBJECT, 406),
@@ -184,9 +191,8 @@ class TenantControllerTest {
    *     - int status (response HTTP status code).
    *
    * @throws SecurityException
-   * @throws NoSuchMethodException
    */
-  private static Stream<Arguments> provideHeadersBodyStatusForDelete() throws NoSuchMethodException, SecurityException {
+  private static Stream<Arguments> provideHeadersBodyStatusForDelete() throws SecurityException {
     String[] contentTypes = { APP_STREAM, TEXT_PLAIN, TEXT_OTHER };
     String[] bodys = { JSON_OBJECT, PLAIN_BODY, TEXT_PLAIN };
     String[] acceptsInvalid = { APP_JSON, TEXT_OTHER };

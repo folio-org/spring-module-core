@@ -2,7 +2,6 @@ package org.folio.spring.tenant.service;
 
 import static org.folio.spring.tenant.utility.SchemaUtility.buildSchema;
 import static org.folio.spring.tenant.utility.SchemaUtility.validateSchema;
-import static org.springframework.core.io.support.SpringFactoriesLoader.forDefaultResourceLocation;
 
 import jakarta.persistence.Entity;
 import java.io.File;
@@ -10,7 +9,6 @@ import java.io.FileOutputStream;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.sql.Connection;
-import java.sql.DriverManager;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
@@ -18,18 +16,16 @@ import java.sql.Statement;
 import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.HashMap;
-import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.stream.Collectors;
+import javax.sql.DataSource;
 import org.apache.commons.io.FileUtils;
 import org.apache.commons.io.IOUtils;
 import org.folio.spring.tenant.config.JpaPropertiesHibernateConfig;
 import org.folio.spring.tenant.config.TenantConfig;
 import org.folio.spring.tenant.enums.SchemaState;
 import org.folio.spring.tenant.exception.TenantAlreadyExistsException;
-import org.folio.spring.tenant.exception.TenantDoesNotExistsException;
 import org.folio.spring.tenant.hibernate.HibernateTenantInit;
 import org.folio.spring.tenant.interfaces.TenantProvisioner;
 import org.folio.spring.tenant.storage.ThreadLocalStorage;
@@ -45,13 +41,9 @@ import org.springframework.beans.factory.config.BeanDefinition;
 import org.springframework.boot.hibernate.autoconfigure.HibernateProperties;
 import org.springframework.boot.jdbc.autoconfigure.DataSourceProperties;
 import org.springframework.boot.jpa.autoconfigure.JpaProperties;
-import org.springframework.context.ApplicationContext;
 import org.springframework.context.annotation.ClassPathScanningCandidateComponentProvider;
-import org.springframework.context.event.ContextRefreshedEvent;
-import org.springframework.context.event.EventListener;
 import org.springframework.core.io.Resource;
 import org.springframework.core.io.ResourceLoader;
-import org.springframework.core.io.support.SpringFactoriesLoader.ArgumentResolver;
 import org.springframework.core.type.filter.AnnotationTypeFilter;
 import org.springframework.stereotype.Service;
 
@@ -138,8 +130,6 @@ public class SchemaService {
 
   private static final Logger LOG = LoggerFactory.getLogger(SchemaService.class);
 
-  private final ApplicationContext applicationContext;
-
   private final DataSourceProperties dataSourceProperties;
 
   private final List<String> domainPackages;
@@ -152,8 +142,6 @@ public class SchemaService {
 
   private final JpaPropertiesHibernateConfig jpaPropertiesHibernateConfig;
 
-  private final List<TenantProvisioner> provisioners;
-
   private final ResourceLoader resourceLoader;
 
   private final ConcurrentHashMap<String, SchemaState> schemaStates;
@@ -165,7 +153,6 @@ public class SchemaService {
   /**
    * Initializer.
    *
-   * @param applicationContext             The application context.
    * @param dataSourceProperties           The data source properties.
    * @param hibernateProperties            The hibernate properties.
    * @param hibernateTenantInitializations The hibernate tenant initializations.
@@ -176,13 +163,12 @@ public class SchemaService {
    * @param tenantConfig                   The tenant configuration.
    */
   public SchemaService(
-    ApplicationContext applicationContext, DataSourceProperties dataSourceProperties,
+    DataSourceProperties dataSourceProperties,
     HibernateProperties hibernateProperties, List<HibernateTenantInit> hibernateTenantInitializations,
     JpaProperties jpaProperties, JpaPropertiesHibernateConfig jpaPropertiesHibernateConfig,
     ResourceLoader resourceLoader, SqlTemplateService sqlTemplateService, TenantConfig tenantConfig
   ) {
 
-    this.applicationContext = applicationContext;
     this.dataSourceProperties = dataSourceProperties;
     this.hibernateProperties = hibernateProperties;
     this.hibernateTenantInitializations = hibernateTenantInitializations;
@@ -193,7 +179,6 @@ public class SchemaService {
     this.tenantConfig = tenantConfig;
 
     domainPackages = new ArrayList<String>();
-    provisioners = new ArrayList<>();
     schemaStates = new ConcurrentHashMap<>();
 
     System.out.print("\n\n\nDEBUG: initialized SchemaService.\n\n\n");
@@ -202,10 +187,12 @@ public class SchemaService {
   /**
    * Populate the provisioners after everything is loaded.
    *
+   * @param dataSource  The data source to use.
+   * @param provisioner The provisioner.
+   *
    * @throws SQLException On error.
    */
-  @EventListener(ContextRefreshedEvent.class)
-  public void contextRefreshedEventInit() throws SQLException {
+  public void triggerProvisioning(DataSource dataSource, TenantProvisioner provisioner) throws SQLException {
     System.out.print("\n\n\nDEBUG: calling contextRefreshedEventInit().\n\n\n");
 
     addDomainPackages();
@@ -235,17 +222,15 @@ public class SchemaService {
       ThreadLocalStorage.setTenant(tenant);
 
       try {
-        initializeTenantSchema(tenant, schema);
+        initializeTenantSchema(dataSource, tenant, schema);
       }
       finally {
         ThreadLocalStorage.removeSchema();
         ThreadLocalStorage.removeTenant();
       }
     } else {
-      final Map<String, String> settings = getSettings();
-
       final SchemaState state;
-      try (final Connection connection = getConnection(settings)) {
+      try (final Connection connection = dataSource.getConnection()) {
         if (schemaExists(connection, schema)) {
           state = SchemaState.EXISTS;
         } else {
@@ -256,68 +241,52 @@ public class SchemaService {
       schemaStates.computeIfAbsent(tenant, key -> state);
     }
 
-    handleProvisioning();
+    LOG.debug("Operating provisioner: {}.", provisioner.getClass().getSimpleName());
+
+    provisioner.provision(dataSource);
   }
 
   /**
    * Create the tenant schema.
    *
+   * @param dataSource  The data source.
+   * @param provisioner The provisioner to use.
+   *
    * @throws SQLException On error.
    * @throws IOException  On error.
    */
-  public void createTenant() throws SQLException, IOException {
+  public void createTenant(DataSource dataSource, TenantProvisioner provisioner) throws SQLException, IOException {
 
-    final Map<String, String> settings = getSettings();
     final String tenant = ThreadLocalStorage.getTenant();
     final String schema = ThreadLocalStorage.getSchema();
 
-    try (final Connection connection = getConnection(settings)) {
-      if (schemaExists(connection, schema)) {
-        if (tenantConfig.getRecreateTenants()) {
-          LOG.warn("Creating tenant '{}' over existing schema '{}' because re-create tenants is set to TRUE.", tenant, schema);
-        } else {
-          throw new TenantAlreadyExistsException(String.format("Tenant '%s' already exists.", tenant));
-        }
-      }
-
-      final Iterator<TenantProvisioner> iter = provisioners.iterator();
-
-      while (iter.hasNext()) {
-        final TenantProvisioner tenantProvisioner = iter.next();
-
-        LOG.debug("Operating provisioner, create tenant '{}': {}.", tenant, tenantProvisioner.getClass().getSimpleName());
-
-        tenantProvisioner.createTenant(connection, tenant, schema);
-      }
+    if (tenantConfig.getRecreateTenants()) {
+      LOG.warn("Creating tenant '{}' over existing schema '{}' because re-create tenants is set to TRUE.", tenant, schema);
+    } else {
+      throw new TenantAlreadyExistsException(String.format("Tenant '%s' already exists.", tenant));
     }
+
+    LOG.debug("Operating provisioner, create tenant '{}': {}.", tenant, provisioner.getClass().getSimpleName());
+
+    provisioner.createTenant(dataSource, tenant, schema);
   }
 
   /**
    * Delete the tenant schema.
    *
+   * @param dataSource  The data source.
+   * @param provisioner The provisioner to use.
+   *
    * @throws SQLException On error.
    */
-  public void deleteTenant() throws SQLException {
+  public void deleteTenant(DataSource dataSource, TenantProvisioner provisioner) throws SQLException {
 
-    final Map<String, String> settings = getSettings();
     final String tenant = ThreadLocalStorage.getTenant();
     final String schema = ThreadLocalStorage.getSchema();
 
-    try (final Connection connection = getConnection(settings)) {
-      if (!schemaExists(connection, schema)) {
-        throw new TenantDoesNotExistsException(String.format("Tenant '%s' does not exist.", tenant));
-      }
+    LOG.debug("Operating provisioner, deleting tenant '{}': {}.", tenant, provisioner.getClass().getSimpleName());
 
-      final Iterator<TenantProvisioner> iter = provisioners.iterator();
-
-      while (iter.hasNext()) {
-        final TenantProvisioner tenantProvisioner = iter.next();
-
-        LOG.debug("Operating provisioner, deleting tenant '{}': {}.", tenant, tenantProvisioner.getClass().getSimpleName());
-
-        tenantProvisioner.deleteTenant(connection, tenant, schema);
-      }
-    }
+    provisioner.deleteTenant(dataSource, tenant, schema);
   }
 
   /**
@@ -351,17 +320,18 @@ public class SchemaService {
   /**
    * Ensure that the given schema exists.
    *
-   * @param schema The schema name.
-   * @param tenant The tenant name.
+   * @param dataSource The data source.
+   * @param schema     The schema name.
+   * @param tenant     The tenant name.
    *
    * @throws SQLException On error.
    * @throws IOException  On error.
    */
-  public void ensureSchemaExists(String schema, String tenant) throws SQLException, IOException {
+  public void ensureSchemaExists(DataSource dataSource, String schema, String tenant) throws SQLException, IOException {
 
     final Map<String, String> settings = getSettings();
 
-    try (final Connection connection = getConnection(settings)) {
+    try (final Connection connection = dataSource.getConnection()) {
       if (!schemaExists(connection, schema)) {
         initializeSchema(connection, schema, tenant, settings);
       }
@@ -371,10 +341,11 @@ public class SchemaService {
   /**
    * Conditionally initialize the schema for the given tenant.
    *
-   * @param tenant The tenant name.
-   * @param schema The schema name.
+   * @param dataSource The data source.
+   * @param tenant     The tenant name.
+   * @param schema     The schema name.
    */
-  public void initializeTenantSchema(String tenant, String schema) {
+  public void initializeTenantSchema(DataSource dataSource, String tenant, String schema) {
 
     final Map<String, String> settings = getSettings();
     final SchemaState state = schemaStates.getOrDefault(tenant, SchemaState.NONE);
@@ -382,7 +353,7 @@ public class SchemaService {
     if (SchemaState.BUILT.equals(state)) return;
     if (SchemaState.EXISTS.equals(state) && !tenantConfig.getRecreateTenants()) return;
 
-    try (final Connection connection = getConnection(settings)) {
+    try (final Connection connection = dataSource.getConnection()) {
 
       if (schemaExists(connection, schema)) {
         if (tenantConfig.getRecreateTenants()) {
@@ -548,19 +519,6 @@ public class SchemaService {
   }
 
   /**
-   * Get the schema out of the configuration.
-   *
-   * @param settings The settings.
-   *
-   * @return The default schema.
-   *
-   * @throws SQLException On error.
-   */
-  private String getSchema(Map<String, String> settings) {
-    return settings.get(HIBERNATE_DEFAULT_SCHEMA);
-  }
-
-  /**
    * Load the settings.
    *
    * @return The settings map.
@@ -587,59 +545,6 @@ public class SchemaService {
     settings.put(HIBERNATE_SHOWSQL, jpaProperties.isShowSql() ? "true" : "false");
 
     return settings;
-  }
-
-  /**
-   * Get the connection from the driver manager.
-   *
-   * @param settings The settings.
-   *
-   * @return The new connection.
-   *
-   * @throws SQLException On error.
-   */
-  private Connection getConnection(Map<String, String> settings) throws SQLException {
-
-    final String jdbcUrl = settings.get(HIBERNATE_CONNECTION_URL);
-    final String username = settings.get(HIBERNATE_CONNECTION_USERNAME);
-    final String password = settings.get(HIBERNATE_CONNECTION_PASSWORD);
-
-    return DriverManager.getConnection(jdbcUrl, username, password);
-  }
-
-  /**
-   * Handle provisioning.
-   *
-   * @throws SQLException On error.
-   */
-  private void handleProvisioning() throws SQLException {
-
-    provisioners.clear();
-
-    final List<TenantProvisioner> classes = forDefaultResourceLocation(getClass().getClassLoader())
-      .load(
-        TenantProvisioner.class,
-        ArgumentResolver
-          .of(ApplicationContext.class, applicationContext)
-      );
-
-    provisioners.addAll(classes);
-
-    final String names = classes.stream()
-      .map(tdp -> tdp.getClass().getSimpleName())
-      .collect(Collectors.joining(", "));
-
-    LOG.debug("Loaded {} provisioners: {}.", provisioners.size(), names);
-
-    final Iterator<TenantProvisioner> iter = provisioners.iterator();
-
-    while (iter.hasNext()) {
-      final TenantProvisioner tenantProvisioner = iter.next();
-
-      LOG.debug("Operating provisioner: {}.", tenantProvisioner.getClass().getSimpleName());
-
-      tenantProvisioner.provision();
-    }
   }
 
   /**
