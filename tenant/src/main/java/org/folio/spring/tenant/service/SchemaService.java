@@ -180,8 +180,6 @@ public class SchemaService {
 
     domainPackages = new ArrayList<String>();
     schemaStates = new ConcurrentHashMap<>();
-
-    System.out.print("\n\n\nDEBUG: initialized SchemaService.\n\n\n");
   }
 
   /**
@@ -193,7 +191,6 @@ public class SchemaService {
    * @throws SQLException On error.
    */
   public void triggerProvisioning(DataSource dataSource, TenantProvisioner provisioner) throws SQLException {
-    System.out.print("\n\n\nDEBUG: calling contextRefreshedEventInit().\n\n\n");
 
     addDomainPackages();
 
@@ -470,7 +467,6 @@ public class SchemaService {
       statement.execute(sqlTemplateService.templateSelectSchemaSql(schema));
 
       for (final String path : tenantConfig.getSchemaScripts()) {
-        System.out.print("\n\n\nDEBUG: tenantConfig.getSchemaScripts(): " + tenantConfig.getSchemaScripts() + "\n\n\n");
         final Resource resource = resourceLoader.getResource(path);
 
         final File script;
@@ -481,8 +477,6 @@ public class SchemaService {
         } else {
           script = resource.getFile();
         }
-
-        System.out.print("\n\n\nDEBUG: creating additional schema using file: " + script.getAbsolutePath() + "\n\n\n");
 
         statement.execute(FileUtils.readFileToString(script, StandardCharsets.UTF_8));
       }
@@ -563,8 +557,6 @@ public class SchemaService {
     settings.put(HIBERNATE_DEFAULT_SCHEMA, schema);
 
     LOG.debug("Creating schema '{}' for tenant '{}'.", schema, tenant);
-
-    System.out.print("\n\n\nDEBUG: tenantConfig.getSchemaScripts(): " + tenantConfig.getSchemaScripts() + "\n\n\n");
 
     createSchema(connection, schema);
     createTables(settings);

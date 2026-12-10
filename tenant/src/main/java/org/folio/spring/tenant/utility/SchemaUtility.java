@@ -21,6 +21,8 @@ public class SchemaUtility {
   /**
    * Build the schema for the given tenant and base schema name.
    *
+   * This validates the schema.
+   *
    * @param tenant     The tenant name.
    * @param baseSchema The base schema name.
    *

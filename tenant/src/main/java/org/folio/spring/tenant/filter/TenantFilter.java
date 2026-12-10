@@ -5,9 +5,12 @@ import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
+import java.sql.SQLException;
 import java.util.Iterator;
+import javax.sql.DataSource;
 import org.folio.spring.tenant.config.JpaPropertiesHibernateConfig;
 import org.folio.spring.tenant.config.TenantConfig;
+import org.folio.spring.tenant.service.SchemaService;
 import org.folio.spring.tenant.storage.ThreadLocalStorage;
 import org.folio.spring.tenant.utility.SchemaUtility;
 import org.slf4j.Logger;
@@ -27,19 +30,27 @@ public class TenantFilter extends OncePerRequestFilter {
 
   private static final Logger LOG = LoggerFactory.getLogger(TenantFilter.class);
 
+  private final DataSource dataSource;
+
   private final JpaPropertiesHibernateConfig jpaPropertiesHibernateConfig;
+
+  private final SchemaService schemaService;
 
   private final TenantConfig tenantConfig;
 
   /**
    * Initializer.
    *
+   * @param dataSource                   The data source.
    * @param jpaPropertiesHibernateConfig The JPA hibernate config.
+   * @param schemaService                The schema service.
    * @param tenantConfig                 The tenant configuration.
    */
-  public TenantFilter(JpaPropertiesHibernateConfig jpaPropertiesHibernateConfig, TenantConfig tenantConfig) {
+  public TenantFilter(DataSource dataSource, JpaPropertiesHibernateConfig jpaPropertiesHibernateConfig, SchemaService schemaService, TenantConfig tenantConfig) {
 
+    this.dataSource = dataSource;
     this.jpaPropertiesHibernateConfig = jpaPropertiesHibernateConfig;
+    this.schemaService = schemaService;
     this.tenantConfig = tenantConfig;
   }
 
@@ -98,7 +109,11 @@ public class TenantFilter extends OncePerRequestFilter {
       ThreadLocalStorage.setSchema(schema);
       ThreadLocalStorage.setTenant(tenant);
 
+      schemaService.ensureSchemaExists(dataSource, schema, tenant);
+
       filterChain.doFilter(request, response);
+    } catch (SQLException e) {
+      throw new RuntimeException(e);
     } finally {
       ThreadLocalStorage.removeSchema();
       ThreadLocalStorage.removeTenant();
