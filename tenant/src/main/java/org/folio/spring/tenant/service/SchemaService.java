@@ -326,6 +326,8 @@ public class SchemaService {
    */
   public void ensureSchemaExists(DataSource dataSource, String schema, String tenant) throws SQLException, IOException {
 
+    LOG.debug("Ensuring schema exists for tenant '{}' and schema '{}'.", tenant, schema);
+
     final Map<String, String> settings = getSettings();
 
     try (final Connection connection = dataSource.getConnection()) {
@@ -559,6 +561,9 @@ public class SchemaService {
     LOG.debug("Creating schema '{}' for tenant '{}'.", schema, tenant);
 
     createSchema(connection, schema);
+
+    connection.setSchema(schema);
+
     createTables(settings);
     createAdditionalSchema(connection, schema);
     initializeData(connection, schema);
