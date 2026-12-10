@@ -19,6 +19,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.BiFunction;
 import javax.sql.DataSource;
 import org.apache.commons.io.FileUtils;
 import org.apache.commons.io.IOUtils;
@@ -238,8 +239,6 @@ public class SchemaService {
       schemaStates.computeIfAbsent(tenant, key -> state);
     }
 
-    LOG.debug("Operating provisioner: {}.", provisioner.getClass().getSimpleName());
-
     provisioner.provision(dataSource);
   }
 
@@ -321,10 +320,12 @@ public class SchemaService {
    * @param schema     The schema name.
    * @param tenant     The tenant name.
    *
+   * @return TRUE if the schema did not exist and has been created, false otherwise.
+   *
    * @throws SQLException On error.
    * @throws IOException  On error.
    */
-  public void ensureSchemaExists(DataSource dataSource, String schema, String tenant) throws SQLException, IOException {
+  public boolean ensureSchemaExists(DataSource dataSource, String schema, String tenant) throws SQLException, IOException {
 
     LOG.debug("Ensuring schema exists for tenant '{}' and schema '{}'.", tenant, schema);
 
@@ -333,8 +334,30 @@ public class SchemaService {
     try (final Connection connection = dataSource.getConnection()) {
       if (!schemaExists(connection, schema)) {
         initializeSchema(connection, schema, tenant, settings);
+
+        return true;
       }
     }
+
+    return false;
+  }
+
+  /**
+   * Get the schema state for the given tenant.
+   *
+   * @param tenant The tenant name.
+   *
+   * @return The schema state.
+   */
+  public SchemaState getTenentSchemaState(String tenant) {
+
+    final SchemaState schemaState = schemaStates.get(tenant);
+
+    if (schemaState == null) {
+      return SchemaState.NONE;
+    }
+
+    return schemaState;
   }
 
   /**
@@ -374,6 +397,16 @@ public class SchemaService {
     } catch (Exception e) {
       throw new RuntimeException(e);
     }
+  }
+
+  /**
+   * Call the given mapping function for the tenant.
+   *
+   * @param tenant          The tenant name.
+   * @param mappingFunction The mapping function.
+   */
+  public SchemaState mapTenantSchemaState(String tenant, BiFunction<String, SchemaState, SchemaState> mappingFunction) {
+    return schemaStates.compute(tenant, mappingFunction);
   }
 
   /**

@@ -8,6 +8,8 @@ import java.io.IOException;
 import java.util.Iterator;
 import org.folio.spring.tenant.config.JpaPropertiesHibernateConfig;
 import org.folio.spring.tenant.config.TenantConfig;
+import org.folio.spring.tenant.enums.SchemaState;
+import org.folio.spring.tenant.service.SchemaService;
 import org.folio.spring.tenant.storage.ThreadLocalStorage;
 import org.folio.spring.tenant.utility.SchemaUtility;
 import org.slf4j.Logger;
@@ -29,17 +31,21 @@ public class TenantFilter extends OncePerRequestFilter {
 
   private final JpaPropertiesHibernateConfig jpaPropertiesHibernateConfig;
 
+  private final SchemaService schemaService;
+
   private final TenantConfig tenantConfig;
 
   /**
    * Initializer.
    *
    * @param jpaPropertiesHibernateConfig The JPA hibernate config.
+   * @param schemaService                The schema service.
    * @param tenantConfig                 The tenant configuration.
    */
-  public TenantFilter(JpaPropertiesHibernateConfig jpaPropertiesHibernateConfig, TenantConfig tenantConfig) {
+  public TenantFilter(JpaPropertiesHibernateConfig jpaPropertiesHibernateConfig, SchemaService schemaService, TenantConfig tenantConfig) {
 
     this.jpaPropertiesHibernateConfig = jpaPropertiesHibernateConfig;
+    this.schemaService = schemaService;
     this.tenantConfig = tenantConfig;
   }
 
@@ -74,14 +80,19 @@ public class TenantFilter extends OncePerRequestFilter {
       if (requireTenant) {
         throw new IllegalArgumentException("Tenant is missing.");
       } else {
-        LOG.debug("Filtering with tenantless URL '{}', setting default tenant for thread '{}'.", request.getRequestURI(), Thread.currentThread().threadId());
+        LOG.debug("Filtering with tenantless URL '{}', skipping tenant logic for thread '{}'.", request.getRequestURI(), Thread.currentThread().threadId());
 
-        tenant = tenantConfig.getDefaultTenant();
+        filterChain.doFilter(request, response);
+        return;
       }
     }
 
     if (tenant.isBlank()) {
       throw new IllegalArgumentException("Tenant is invalid, must contain more than just white space.");
+    }
+
+    if (SchemaState.NONE.equals(schemaService.getTenentSchemaState(tenant))) {
+      throw new IllegalArgumentException(String.format("No tenant by the name of '%s' exists.", tenant));
     }
 
     final String baseSchema = jpaPropertiesHibernateConfig.getDefaultSchema();

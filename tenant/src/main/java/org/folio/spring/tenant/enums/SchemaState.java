@@ -20,4 +20,9 @@ public enum SchemaState {
    */
   BUILT,
 
+  /**
+   * The schema has been provisioned.
+   */
+  PROVISIONED,
+
 }
