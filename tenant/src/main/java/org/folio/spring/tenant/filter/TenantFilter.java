@@ -78,7 +78,7 @@ public class TenantFilter extends OncePerRequestFilter {
       }
 
       if (requireTenant) {
-        throw new IllegalArgumentException("Tenant is missing.");
+        throw new IllegalArgumentException(String.format("Tenant is missing for path '%s'.", request.getRequestURI()));
       } else {
         LOG.debug("Filtering with tenantless URL '{}', skipping tenant logic for thread '{}'.", request.getRequestURI(), Thread.currentThread().threadId());
 
