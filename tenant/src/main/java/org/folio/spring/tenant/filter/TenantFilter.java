@@ -57,9 +57,7 @@ public class TenantFilter extends OncePerRequestFilter {
     String tenant = request.getHeader(tenantConfig.getHeaderName());
 
     if (tenant == null) {
-      final Iterator<String> iter = tenantConfig.getTenantlessPaths().iterator();
       final String uri = request.getRequestURI();
-      boolean requireTenant = true;
 
       if (uri == null) {
         LOG.warn("Skipping filtering with NULL URI, tenant is NULL for thread '{}'.", Thread.currentThread().threadId());
@@ -68,23 +66,14 @@ public class TenantFilter extends OncePerRequestFilter {
         return;
       }
 
-      while (iter.hasNext()) {
-        final String path = iter.next();
-
-        if (uri.startsWith(path)) {
-          requireTenant = false;
-          break;
-        }
-      }
-
-      if (requireTenant) {
-        throw new IllegalArgumentException(String.format("Tenant is missing for path '%s'.", request.getRequestURI()));
-      } else {
+      if (matchTenantless(uri)) {
         LOG.debug("Filtering with tenantless URL '{}', skipping tenant logic for thread '{}'.", request.getRequestURI(), Thread.currentThread().threadId());
 
         filterChain.doFilter(request, response);
         return;
       }
+
+      throw new IllegalArgumentException(String.format("Tenant is missing for path '%s'.", request.getRequestURI()));
     }
 
     if (tenant.isBlank()) {
@@ -92,23 +81,12 @@ public class TenantFilter extends OncePerRequestFilter {
     }
 
     if (SchemaState.NONE.equals(schemaService.getTenentSchemaState(tenant))) {
-      final Iterator<String> iter = tenantConfig.getTenantlessPaths().iterator();
       final String uri = request.getRequestURI();
-      boolean requireTenant = true;
 
-      while (iter.hasNext()) {
-        final String path = iter.next();
-
-        if (uri.startsWith(path)) {
-          requireTenant = false;
-          break;
-        }
-      }
-
-      if (requireTenant) {
-        throw new IllegalArgumentException(String.format("No tenant by the name of '%s' exists.", tenant));
-      } else {
+      if (matchTenantless(uri)) {
         LOG.debug("Filtering with tenantless URL '{}', tenant is provided, but schema for tenant does not currently exist '{}'.", request.getRequestURI(), Thread.currentThread().threadId());
+      } else {
+        throw new IllegalArgumentException(String.format("No tenant by the name of '%s' exists.", tenant));
       }
     }
 
@@ -131,6 +109,43 @@ public class TenantFilter extends OncePerRequestFilter {
       ThreadLocalStorage.removeSchema();
       ThreadLocalStorage.removeTenant();
     }
+  }
+
+  /**
+   * Check if URI matches a tenantless path.
+   *
+   * Anything ending in a trailing slash '/' is a wild card path after the slash.
+   *
+   * @param uri The URI string to verify.
+   *
+   * @return TRUE if path matches tenantless and FALSE otherwise.
+   */
+  private boolean matchTenantless(String uri) {
+
+    final Iterator<String> iter = tenantConfig.getTenantlessPaths().iterator();
+
+    while (iter.hasNext()) {
+      final String path = iter.next();
+
+      if (path.endsWith("/")) {
+        if (uri.startsWith(path)) {
+          return true;
+        }
+
+        final int length = path.length();
+        if (length > 1) {
+          final String withoutSlash = path.substring(0, length - 1);
+
+          if (withoutSlash.equals(uri)) {
+            return true;
+          }
+        }
+      } else if (path.equals(uri)) {
+        return true;
+      }
+    }
+
+    return false;
   }
 
 }
