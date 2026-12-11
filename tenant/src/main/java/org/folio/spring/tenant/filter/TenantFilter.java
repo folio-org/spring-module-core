@@ -92,7 +92,24 @@ public class TenantFilter extends OncePerRequestFilter {
     }
 
     if (SchemaState.NONE.equals(schemaService.getTenentSchemaState(tenant))) {
-      throw new IllegalArgumentException(String.format("No tenant by the name of '%s' exists.", tenant));
+      final Iterator<String> iter = tenantConfig.getTenantlessPaths().iterator();
+      final String uri = request.getRequestURI();
+      boolean requireTenant = true;
+
+      while (iter.hasNext()) {
+        final String path = iter.next();
+
+        if (uri.startsWith(path)) {
+          requireTenant = false;
+          break;
+        }
+      }
+
+      if (requireTenant) {
+        throw new IllegalArgumentException(String.format("No tenant by the name of '%s' exists.", tenant));
+      } else {
+        LOG.debug("Filtering with tenantless URL '{}', tenant is provided, but schema for tenant does not currently exist '{}'.", request.getRequestURI(), Thread.currentThread().threadId());
+      }
     }
 
     final String baseSchema = jpaPropertiesHibernateConfig.getDefaultSchema();

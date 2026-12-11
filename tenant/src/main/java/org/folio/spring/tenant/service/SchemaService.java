@@ -259,7 +259,11 @@ public class SchemaService {
     if (tenantConfig.getRecreateTenants()) {
       LOG.warn("Creating tenant '{}' over existing schema '{}' because re-create tenants is set to TRUE.", tenant, schema);
     } else {
-      throw new TenantAlreadyExistsException(String.format("Tenant '%s' already exists.", tenant));
+      try (final Connection connection = dataSource.getConnection()) {
+        if (schemaExists(connection, schema)) {
+          throw new TenantAlreadyExistsException(String.format("Tenant '%s' already exists.", tenant));
+        }
+      }
     }
 
     LOG.debug("Operating provisioner, create tenant '{}': {}.", tenant, provisioner.getClass().getSimpleName());
