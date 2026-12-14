@@ -3,6 +3,7 @@ package org.folio.spring.tenant.config;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.stereotype.Component;
 
+
 /**
  * Provide a helper for getting standard JPA configurations that have no proper getting in JpaProperties.
  *
@@ -22,7 +23,7 @@ public class JpaPropertiesHibernateConfig {
    *
    * This is derived from "spring.jpa.properties.hibernate.default_schema".
    *
-   * @return The
+   * @return The value.
    */
   public String getDefaultSchema() {
 
@@ -32,7 +33,7 @@ public class JpaPropertiesHibernateConfig {
   /**
    * Set default schema value.
    *
-   * @param defaultSchema The new default schema value.
+   * @param defaultSchema The new value.
    */
   public void setDefaultSchema(String defaultSchema) {
 
