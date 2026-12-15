@@ -17,52 +17,139 @@ logging:
 server:
   port: 9101
 
+event.queue.name: event.queue
+
+folio:
+  gateway:
+    loginPath: /authn/login-with-expiry
+    tokenExpireOffset: 15
+
+  env:
+    defaults:
+      logLevel:
+        name: logLevel
+        type: literal
+        value: INFO
+      folioLoginPath:
+        name: gatewayLoginPath
+        type: url_path
+        value: /authn/login-with-expiry
+      folioPass:
+        name: folioPass
+        type: secure
+        expose: false
+      folioUser:
+        name: folioUser
+        type: literal
+        expose: false
+      gatewayUrl:
+        name: gatewayUrl
+        type: url
+        value: http://localhost:9130
+      folioAccessToken: # Value will be overridden.
+        name: folioAccessToken
+        type: secure
+      folioAccessTokenExpire: # Value will be overridden.
+        name: folioAccessTokenExpire
+        type: literal
+      folioRefreshToken: # Value will be overridden.
+        name: folioRefreshToken
+        type: secure
+      folioRefreshTokenExpire: # Value will be overridden.
+        name: folioRefreshTokenExpire
+        type: literal
+
+okapi.url: ${OKAPI_URL:http://localhost:9130}
+
 spring:
   application.name: mod-example
+
   data.rest:
+    base-path: /example
     returnBodyOnCreate: true
     returnBodyOnUpdate: true
+
   datasource:
+    driverClassName: org.h2.Driver
+
     hikari:
-      leakDetectionThreshold: 180000
+      leakDetectionThreshold: 600000
       connectionTimeout: 30000
       idleTimeout: 600000
       maxLifetime: 1800000
-      maximumPoolSize: 16
-    url: jdbc:h2:mem:AZ;DB_CLOSE_DELAY=-1;DB_CLOSE_ON_EXIT=FALSE;MODE=PostgreSQL;DATABASE_TO_LOWER=true;DEFAULT_NULL_ORDERING=HIGH
-    driverClassName: org.h2.Driver
-    username: folio
-    password: folio
+      maximumPoolSize: ${DB_MAXPOOLSIZE:16}
+
+    password: ${DB_PASSWORD:folio_admin}
+
+    url: jdbc:h2:mem:mod-example;DB_CLOSE_DELAY=-1;DB_CLOSE_ON_EXIT=FALSE;MODE=PostgreSQL;DATABASE_TO_LOWER=true;DEFAULT_NULL_ORDERING=HIGH
+
+    username: ${DB_USERNAME:folio_admin}
+
   h2:
     console:
       enabled: true
       path: /h2console
+
   jpa:
     database-platform: org.hibernate.dialect.H2Dialect
+
     properties.hibernate:
-      default_schema: ${DB_SCHEMA:spring_tenant}
       jdbc.lob.non_contextual_creation: true
+      default_schema: ${DB_SCHEMA:spring_tenant}
 
     generate-ddl: false
     hibernate.ddl-auto: none
     open-in-view: true
     show-sql: false
+
+  kafka:
+    admin:
+      auto-create: true
+    bootstrap-servers: ${KAFKA_HOST:localhost}:${KAFKA_PORT:9092}
+
+  liquibase.changeLog: classpath:/changelog/changelog-master.xml
+
+  main:
+    allow-bean-definition-overriding: false
+    allow-circular-references: false
+    banner-mode: console
+    log-startup-info: true
+
   profiles:
     active: default
+
+  servlet:
+    encoding:
+      charset: UTF-8
+      enabled: true
+
   sql:
-    init.platform: h2
+    init:
+      #continue-on-error: false
+      platform: h2
+
   thymeleaf:
     mode: TEXT
     suffix: .sql
 
-event.queue.name: event.queue
-
 tenant:
-  header-name: X-Okapi-Tenant
-  force-tenant: false
   default-tenant: diku
-  initialize-default-tenant: true
+
   domain-packages:
+
+  header-name: X-Okapi-Tenant
+
+  # When recreate-tenants and initialize-tenants are true, then if the database already exists, then it will be dropped and re-initialized.
+  initialize-tenants: true
+  recreate-tenants: true
+
   schema-scripts:
 
-okapi.url: http://localhost:9130
+  # Paths that end in slash ('/') designate wildcard for that directory path, such as '/api-docs' and '/api-docs/*'.
+  # All other paths are exact match, including case-sensitivity.
+  tenantless-paths:
+    - /_/
+    - /actuator/
+    - /api-docs/
+    - /api-docs.yaml
+    - /favicon.ico
