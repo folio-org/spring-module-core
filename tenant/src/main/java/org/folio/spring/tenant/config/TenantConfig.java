@@ -23,6 +23,11 @@ public class TenantConfig implements Serializable {
 
   private String headerName = "X-Okapi-Tenant";
 
+  /**
+   * If a tenant schema already exists, then do not throw an error about it existing already.
+   */
+  private boolean ignoreExistingTenants = false;
+
   private boolean initializeTenants = false;
 
   private boolean recreateTenants = false;
@@ -56,6 +61,15 @@ public class TenantConfig implements Serializable {
    */
   public String getHeaderName() {
     return headerName;
+  }
+
+  /**
+   * Get the ignore existing tenants.
+   *
+   * @return The value.
+   */
+  public boolean getIgnoreExistingTenants() {
+    return ignoreExistingTenants;
   }
 
   /**
@@ -119,6 +133,15 @@ public class TenantConfig implements Serializable {
    */
   public void setHeaderName(String headerName) {
     this.headerName = headerName;
+  }
+
+  /**
+   * Set the ignore existing tenants.
+   *
+   * @param ignoreExistingTenants The new value.
+   */
+  public void setIgnoreExistingTenants(boolean ignoreExistingTenants) {
+    this.ignoreExistingTenants = ignoreExistingTenants;
   }
 
   /**

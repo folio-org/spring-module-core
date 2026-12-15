@@ -261,6 +261,12 @@ public class SchemaService {
     } else {
       try (final Connection connection = dataSource.getConnection()) {
         if (schemaExists(connection, schema)) {
+          if (tenantConfig.getIgnoreExistingTenants()) {
+            LOG.debug("Skipping provisioner, tenant '{}' already exists and ignore existing tenants is set to TRUE.", tenant);
+
+            return;
+          }
+
           throw new TenantAlreadyExistsException(String.format("Tenant '%s' already exists.", tenant));
         }
       }

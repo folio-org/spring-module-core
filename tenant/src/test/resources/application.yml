@@ -24,41 +24,6 @@ folio:
     loginPath: /authn/login-with-expiry
     tokenExpireOffset: 15
 
-  env:
-    defaults:
-      logLevel:
-        name: logLevel
-        type: literal
-        value: INFO
-      folioLoginPath:
-        name: gatewayLoginPath
-        type: url_path
-        value: /authn/login-with-expiry
-      folioPass:
-        name: folioPass
-        type: secure
-        expose: false
-      folioUser:
-        name: folioUser
-        type: literal
-        expose: false
-      gatewayUrl:
-        name: gatewayUrl
-        type: url
-        value: http://localhost:9130
-      folioAccessToken: # Value will be overridden.
-        name: folioAccessToken
-        type: secure
-      folioAccessTokenExpire: # Value will be overridden.
-        name: folioAccessTokenExpire
-        type: literal
-      folioRefreshToken: # Value will be overridden.
-        name: folioRefreshToken
-        type: secure
-      folioRefreshTokenExpire: # Value will be overridden.
-        name: folioRefreshTokenExpire
-        type: literal
-
 okapi.url: ${OKAPI_URL:http://localhost:9130}
 
 spring:
@@ -138,6 +103,10 @@ tenant:
   domain-packages:
 
   header-name: X-Okapi-Tenant
+
+  # When set to TRUE tenant creation via the createTenant() service call will not error out.
+  # This is useful for re-entitling while preserving the existing database.
+  ignore-existing-tenants: false
 
   # When recreate-tenants and initialize-tenants are true, then if the database already exists, then it will be dropped and re-initialized.
   initialize-tenants: true
