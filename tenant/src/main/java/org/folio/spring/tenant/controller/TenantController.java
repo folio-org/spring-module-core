@@ -6,9 +6,10 @@ import static org.springframework.http.HttpStatus.NO_CONTENT;
 
 import java.io.IOException;
 import java.sql.SQLException;
-import org.folio.spring.tenant.annotation.TenantHeader;
-import org.folio.spring.tenant.hibernate.HibernateSchemaService;
+import javax.sql.DataSource;
+import org.folio.spring.tenant.interfaces.TenantProvisioner;
 import org.folio.spring.tenant.model.request.TenantAttributes;
+import org.folio.spring.tenant.service.SchemaService;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.validation.annotation.Validated;
@@ -23,21 +24,28 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/_/tenant")
 public class TenantController {
 
-  private HibernateSchemaService hibernateSchemaService;
+  private final DataSource dataSource;
+
+  private final SchemaService schemaService;
+
+  private final TenantProvisioner tenantProvisioner;
 
   /**
    * Initializer.
    *
-   * @param hibernateSchemaService The hibernateSchemaService instance.
+   * @param dataSource        The data source.
+   * @param schemaService     The schema service.
+   * @param tenantProvisioner The tenant provisioner.
    */
-  public TenantController(HibernateSchemaService hibernateSchemaService) {
+  public TenantController(DataSource dataSource, SchemaService schemaService, TenantProvisioner tenantProvisioner) {
 
-    this.hibernateSchemaService = hibernateSchemaService;
+    this.dataSource = dataSource;
+    this.schemaService = schemaService;
+    this.tenantProvisioner = tenantProvisioner;
   }
 
   @PostMapping
   public ResponseEntity<String> create(
-    @TenantHeader String tenant,
     @RequestBody @Validated TenantAttributes attributes,
     @RequestHeader(required = false) String accept
   ) throws SQLException, IOException {
@@ -45,20 +53,19 @@ public class TenantController {
       return ResponseEntity.status(406).build();
     }
 
-    hibernateSchemaService.createTenant(tenant);
+    schemaService.createTenant(dataSource, tenantProvisioner);
     return new ResponseEntity<>("Success", CREATED);
   }
 
   @DeleteMapping
   public ResponseEntity<Void> delete(
-    @TenantHeader String tenant,
     @RequestHeader(required = false) String accept
   ) throws SQLException {
     if (unsupportedAccept(accept, MediaType.TEXT_PLAIN)) {
       return ResponseEntity.status(406).build();
     }
 
-    hibernateSchemaService.deleteTenant(tenant);
+    schemaService.deleteTenant(dataSource, tenantProvisioner);
     return new ResponseEntity<>(NO_CONTENT);
   }
 

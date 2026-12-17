@@ -1,0 +1,119 @@
+package org.folio.spring.tenant.hibernate;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.withSettings;
+import static org.mockito.quality.Strictness.LENIENT;
+
+import jakarta.servlet.http.HttpServletRequest;
+import org.folio.spring.tenant.config.TenantConfig;
+import org.folio.spring.tenant.exception.NoTenantHeaderException;
+import org.folio.spring.tenant.resolver.TenantIdentifierResolver;
+import org.folio.spring.tenant.storage.ThreadLocalStorage;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.InjectMocks;
+import org.mockito.Mock;
+import org.mockito.MockedStatic;
+import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.web.context.request.RequestContextHolder;
+import org.springframework.web.context.request.ServletRequestAttributes;
+
+@ExtendWith(MockitoExtension.class)
+public class HibernateTenantIdentifierResolverTest {
+
+  private static final String TENANT = "testTenant";
+
+  private static final String TENANT_DEFAULT = "defaultTenant";
+
+  private static final String TENANT_HEADER_NAME = "X-Okapi-Tenant";
+
+  private MockedStatic<ThreadLocalStorage> threadLocalStorage;
+
+  private MockedStatic<RequestContextHolder> requestContextHolder;
+
+  @Mock
+  private TenantConfig tenantConfig;
+
+  @InjectMocks
+  private TenantIdentifierResolver tenantIdentifierResolver;
+
+  @Mock
+  private ServletRequestAttributes servletRequestAttributes;
+
+  @Mock
+  private HttpServletRequest httpServletRequest;
+
+  @BeforeEach
+  void beforeEach() {
+    threadLocalStorage = mockStatic(ThreadLocalStorage.class, withSettings().strictness(LENIENT));
+    requestContextHolder = mockStatic(RequestContextHolder.class, withSettings().strictness(LENIENT));
+
+    lenient().when(tenantConfig.getHeaderName()).thenReturn(TENANT_HEADER_NAME);
+    lenient().when(tenantConfig.getDefaultTenant()).thenReturn(TENANT_DEFAULT);
+  }
+
+  @AfterEach
+  void afterEach() {
+    threadLocalStorage.close();
+    requestContextHolder.close();
+  }
+
+  @Test
+  void testResolveWorksWithValidRequest() {
+    requestContextHolder.when(RequestContextHolder::getRequestAttributes).thenReturn(servletRequestAttributes);
+    lenient().when(servletRequestAttributes.getRequest()).thenReturn(httpServletRequest);
+    lenient().when(httpServletRequest.getHeader(eq(TENANT_HEADER_NAME))).thenReturn(TENANT);
+
+    final String tenant = tenantIdentifierResolver.resolveCurrentTenantIdentifier();
+
+    assertEquals(TENANT, tenant);
+  }
+
+  @Test
+  void testResolveWorksWithInvalidRequestAndValidStorage() {
+    requestContextHolder.when(RequestContextHolder::getRequestAttributes).thenReturn(servletRequestAttributes);
+    lenient().when(servletRequestAttributes.getRequest()).thenReturn(null);
+
+    threadLocalStorage.when(ThreadLocalStorage::getTenant).thenReturn(TENANT);
+
+    final String tenant = tenantIdentifierResolver.resolveCurrentTenantIdentifier();
+
+    assertEquals(TENANT, tenant);
+  }
+
+  @Test
+  void testResolveWorksWithInvalidRequestReturnsDefaultWithInvalidStorage() {
+    requestContextHolder.when(RequestContextHolder::getRequestAttributes).thenReturn(servletRequestAttributes);
+    lenient().when(servletRequestAttributes.getRequest()).thenReturn(null);
+
+    threadLocalStorage.when(ThreadLocalStorage::getTenant).thenReturn(null);
+
+    final String tenant = tenantIdentifierResolver.resolveCurrentTenantIdentifier();
+
+    assertEquals(TENANT_DEFAULT, tenant);
+  }
+
+  @Test
+  void testResolveWorksWithInvalidRequestAttributesAndValidStorage() {
+    requestContextHolder.when(RequestContextHolder::getRequestAttributes).thenReturn(null);
+
+    threadLocalStorage.when(ThreadLocalStorage::getTenant).thenReturn(TENANT);
+
+    final String tenant = tenantIdentifierResolver.resolveCurrentTenantIdentifier();
+
+    assertEquals(TENANT, tenant);
+  }
+
+  @Test
+  void testValidateExistingCurrentSessionsReturnsTrue() {
+    assertEquals(Boolean.TRUE, tenantIdentifierResolver.validateExistingCurrentSessions());
+  }
+
+
+}
