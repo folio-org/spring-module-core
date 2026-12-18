@@ -17,24 +17,40 @@ public class TenantConfig implements Serializable {
 
   private static final long serialVersionUID = -4623270335202728322L;
 
-  private String defaultTenant = PUBLIC_SCHEMA;
+  private String defaultTenant;
 
-  private List<String> domainPackages = new ArrayList<>();
+  private List<String> domainPackages;
 
-  private String headerName = "X-Okapi-Tenant";
+  private String headerName;
+
+  private boolean ignoreExistingTenants;
+
+  private boolean initializeTenants;
+
+  private boolean recreateTenants;
+
+  private List<String> schemaScripts;
+
+  private List<String> tenantlessPaths;
 
   /**
-   * If a tenant schema already exists, then do not throw an error about it existing already.
+   * Initializer.
    */
-  private boolean ignoreExistingTenants = false;
+  public TenantConfig() {
 
-  private boolean initializeTenants = false;
+    defaultTenant = PUBLIC_SCHEMA;
 
-  private boolean recreateTenants = false;
+    domainPackages = new ArrayList<>();
 
-  private List<String> schemaScripts = new ArrayList<>();
+    headerName = "X-Okapi-Tenant";
 
-  private List<String> tenantlessPaths = new ArrayList<>();
+    ignoreExistingTenants = false;
+    initializeTenants = false;
+    recreateTenants = false;
+
+    schemaScripts = new ArrayList<>();
+    tenantlessPaths = new ArrayList<>();
+  }
 
   /**
    * Get the defaultTenant.

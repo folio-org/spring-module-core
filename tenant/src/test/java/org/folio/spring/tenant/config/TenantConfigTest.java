@@ -50,6 +50,13 @@ public class TenantConfigTest {
   }
 
   @Test
+  void getIgnoreExistingTenantsWorksTest() {
+    setField(tenantConfig, "ignoreExistingTenants", true);
+
+    assertEquals(true, tenantConfig.getIgnoreExistingTenants());
+  }
+
+  @Test
   void getInitializeTenantsWorksTest() {
     setField(tenantConfig, "initializeTenants", true);
 
@@ -92,6 +99,14 @@ public class TenantConfigTest {
 
     tenantConfig.setHeaderName(VALUE);
     assertEquals(VALUE, getField(tenantConfig, "headerName"));
+  }
+
+  @Test
+  void setIgnoreExistingTenantsWorksTest() {
+    setField(tenantConfig, "ignoreExistingTenants", false);
+
+    tenantConfig.setIgnoreExistingTenants(true);
+    assertEquals(true, getField(tenantConfig, "ignoreExistingTenants"));
   }
 
   @Test

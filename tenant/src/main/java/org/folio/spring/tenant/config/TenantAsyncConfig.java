@@ -10,13 +10,24 @@ public class TenantAsyncConfig implements Serializable {
 
   private static final long serialVersionUID = 753242027818149L;
 
-  private int corePoolSize = 10;
+  private int corePoolSize;
 
-  private int maxPoolSize = 50;
+  private int maxPoolSize;
 
-  private int queueCapacity = 100;
+  private int queueCapacity;
 
-  private String threadNamePrefix = "async_tenant_";
+  private String threadNamePrefix;
+
+  /**
+   * Initializer.
+   */
+  public TenantAsyncConfig() {
+
+    corePoolSize = 10;
+    maxPoolSize = 50;
+    queueCapacity = 100;
+    threadNamePrefix = "async_tenant_";
+  }
 
   /**
    * Get the corePoolSize value.

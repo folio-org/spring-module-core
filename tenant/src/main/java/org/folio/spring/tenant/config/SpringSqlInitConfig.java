@@ -13,6 +13,13 @@ public class SpringSqlInitConfig {
   private String platform;
 
   /**
+   * Initializer.
+   */
+  public SpringSqlInitConfig() {
+    // Do nothing.
+  }
+
+  /**
    * Get the platform value.
    *
    * This is derived from "spring.sql.init.platform".

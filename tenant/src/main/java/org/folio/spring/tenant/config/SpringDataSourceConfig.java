@@ -21,6 +21,13 @@ public class SpringDataSourceConfig {
   private String username;
 
   /**
+   * Initializer.
+   */
+  public SpringDataSourceConfig() {
+    // Do nothing.
+  }
+
+  /**
    * Get driver class name.
    *
    * @return The value.
