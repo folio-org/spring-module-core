@@ -11,12 +11,12 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 @ExtendWith(MockitoExtension.class)
-class TenantDoesNotExistsExceptionTest {
+class TenantDoesNotExistExceptionTest {
 
   @Test
   void tenantDoesNotExistsExceptionWorksTest() throws IOException {
-    TenantDoesNotExistsException exception = Assertions.assertThrows(TenantDoesNotExistsException.class, () -> {
-      throw new TenantDoesNotExistsException(VALUE);
+    TenantDoesNotExistException exception = Assertions.assertThrows(TenantDoesNotExistException.class, () -> {
+      throw new TenantDoesNotExistException(VALUE);
     });
 
     assertNotNull(exception);

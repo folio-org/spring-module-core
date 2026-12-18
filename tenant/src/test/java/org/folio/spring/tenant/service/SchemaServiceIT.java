@@ -5,7 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import javax.sql.DataSource;
 import org.folio.spring.tenant.exception.TenantAlreadyExistsException;
-import org.folio.spring.tenant.exception.TenantDoesNotExistsException;
+import org.folio.spring.tenant.exception.TenantDoesNotExistException;
 import org.folio.spring.tenant.interfaces.TenantProvisioner;
 import org.folio.spring.tenant.storage.ThreadLocalStorage;
 import org.junit.jupiter.api.Test;
@@ -55,7 +55,7 @@ class SchemaServiceIT {
 
     assertDoesNotThrow(() -> schemaService.deleteTenant(dataSource, tenantProvisioner));
 
-    assertThrows(TenantDoesNotExistsException.class, () -> schemaService.deleteTenant(dataSource, tenantProvisioner));
+    assertThrows(TenantDoesNotExistException.class, () -> schemaService.deleteTenant(dataSource, tenantProvisioner));
   }
 
 }

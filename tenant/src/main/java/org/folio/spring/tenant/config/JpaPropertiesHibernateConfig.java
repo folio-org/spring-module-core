@@ -16,6 +16,9 @@ import org.springframework.stereotype.Component;
 @ConfigurationProperties(prefix = "spring.jpa.properties.hibernate")
 public class JpaPropertiesHibernateConfig {
 
+  /**
+   * The default schema from hibernate is used as the base schema.
+   */
   private String defaultSchema;
 
   /**

@@ -17,20 +17,44 @@ public class TenantConfig implements Serializable {
 
   private static final long serialVersionUID = -4623270335202728322L;
 
+  /**
+   * The tenant default tenant.
+   */
   private String defaultTenant;
 
+  /**
+   * The tenant domain packages list.
+   */
   private List<String> domainPackages;
 
+  /**
+   * The tenant header name.
+   */
   private String headerName;
 
+  /**
+   * The tenant ignore existing tenants.
+   */
   private boolean ignoreExistingTenants;
 
+  /**
+   * The tenant initialize tenants.
+   */
   private boolean initializeTenants;
 
+  /**
+   * The tenant recreate tenants.
+   */
   private boolean recreateTenants;
 
+  /**
+   * The tenant schema scripts list.
+   */
   private List<String> schemaScripts;
 
+  /**
+   * The tenant tenantless paths list.
+   */
   private List<String> tenantlessPaths;
 
   /**

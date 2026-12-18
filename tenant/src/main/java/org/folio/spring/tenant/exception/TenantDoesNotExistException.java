@@ -1,10 +1,10 @@
 package org.folio.spring.tenant.exception;
 
-public class TenantDoesNotExistsException extends RuntimeException {
+public class TenantDoesNotExistException extends RuntimeException {
 
   private static final long serialVersionUID = -1398289121513584030L;
 
-  public TenantDoesNotExistsException(String message) {
+  public TenantDoesNotExistException(String message) {
     super(message);
   }
 

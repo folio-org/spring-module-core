@@ -10,12 +10,26 @@ public class TenantAsyncConfig implements Serializable {
 
   private static final long serialVersionUID = 753242027818149L;
 
+  /**
+   * The tenant async core pool size.
+   */
   private int corePoolSize;
 
+  /**
+   * The tenant async maximum pool size.
+   */
   private int maxPoolSize;
 
+  /**
+   * The tenant async queue capacity.
+   */
   private int queueCapacity;
 
+  /**
+   * The tenant async thread prefix name.
+   *
+   * This helps facilitate thread management using named threads with this prefix.
+   */
   private String threadNamePrefix;
 
   /**
