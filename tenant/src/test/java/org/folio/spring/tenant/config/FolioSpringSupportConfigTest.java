@@ -12,6 +12,7 @@ public class FolioSpringSupportConfigTest {
 
   @BeforeEach
   void beforeEach() {
+
     folioSpringSupportConfig = new FolioSpringSupportConfig();
   }
 

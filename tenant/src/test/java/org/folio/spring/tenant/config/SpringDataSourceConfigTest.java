@@ -1,12 +1,16 @@
 package org.folio.spring.tenant.config;
 
+import static org.folio.spring.test.helper.FieldHelper.testGetter;
+import static org.folio.spring.test.helper.FieldHelper.testSetter;
 import static org.folio.spring.test.mock.MockMvcConstant.VALUE;
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.springframework.test.util.ReflectionTestUtils.getField;
-import static org.springframework.test.util.ReflectionTestUtils.setField;
 
+import java.util.ArrayList;
+import java.util.List;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 
 public class SpringDataSourceConfigTest {
 
@@ -14,75 +18,65 @@ public class SpringDataSourceConfigTest {
 
   @BeforeEach
   void beforeEach() {
+
     springDataSourceConfig = new SpringDataSourceConfig();
   }
 
-  @Test
-  void getDriverClassNameWorksTest() {
+  @ParameterizedTest
+  @MethodSource("provideGetters")
+  void gettersWorkTest(String method, String field, Object value) {
 
-    setField(springDataSourceConfig, "driverClassName", VALUE);
-
-    assertEquals(VALUE, springDataSourceConfig.getDriverClassName());
+    testGetter(springDataSourceConfig, method, field, value);
   }
 
-  @Test
-  void getPasswordWorksTest() {
+  @ParameterizedTest
+  @MethodSource("provideSetters")
+  void settersWorkTest(String method, String field, Object value, Object initial) {
 
-    setField(springDataSourceConfig, "password", VALUE);
-
-    assertEquals(VALUE, springDataSourceConfig.getPassword());
+    testSetter(springDataSourceConfig, method, field, value, initial);
   }
 
-  @Test
-  void getUrlWorksTest() {
+  /**
+   * Provide variables for getters.
+   *
+   * @return
+   *   The arguments array stream with the stream columns as:
+   *     - method:  The method name.
+   *     - field:   The field name.
+   *     - value:   The expected value.
+   */
+  public static Stream<Arguments> provideGetters() {
 
-    setField(springDataSourceConfig, "url", VALUE);
+    final List<Arguments> arguments = new ArrayList<>();
 
-    assertEquals(VALUE, springDataSourceConfig.getUrl());
+    arguments.add(Arguments.of("getDriverClassName", "driverClassName", VALUE));
+    arguments.add(Arguments.of("getPassword",        "password",        VALUE));
+    arguments.add(Arguments.of("getUrl",             "url",             VALUE));
+    arguments.add(Arguments.of("getUsername",        "username",        VALUE));
+
+    return arguments.stream();
   }
 
-  @Test
-  void getUsernameWorksTest() {
+  /**
+   * Provide variables for setters.
+   *
+   * @return
+   *   The arguments array stream with the stream columns as:
+   *     - method:  The method name.
+   *     - field:   The field name.
+   *     - value:   The expected value.
+   *     - initial: The initial value for cases where NULL is not allowed (integers, for example).
+   */
+  public static Stream<Arguments> provideSetters() {
 
-    setField(springDataSourceConfig, "username", VALUE);
+    final List<Arguments> arguments = new ArrayList<>();
 
-    assertEquals(VALUE, springDataSourceConfig.getUsername());
-  }
+    arguments.add(Arguments.of("setDriverClassName", "driverClassName", VALUE, null));
+    arguments.add(Arguments.of("setPassword",        "password",        VALUE, null));
+    arguments.add(Arguments.of("setUrl",             "url",             VALUE, null));
+    arguments.add(Arguments.of("setUsername",        "username",        VALUE, null));
 
-  @Test
-  void setDriverClassNameWorksTest() {
-
-    setField(springDataSourceConfig, "driverClassName", null);
-
-    springDataSourceConfig.setDriverClassName(VALUE);
-    assertEquals(VALUE, getField(springDataSourceConfig, "driverClassName"));
-  }
-
-  @Test
-  void setPasswordWorksTest() {
-
-    setField(springDataSourceConfig, "password", null);
-
-    springDataSourceConfig.setPassword(VALUE);
-    assertEquals(VALUE, getField(springDataSourceConfig, "password"));
-  }
-
-  @Test
-  void setUrlWorksTest() {
-
-    setField(springDataSourceConfig, "url", null);
-
-    springDataSourceConfig.setUrl(VALUE);
-    assertEquals(VALUE, getField(springDataSourceConfig, "url"));
-  }
-
-  @Test
-  void setUsernameWorksTest() {
-
-    setField(springDataSourceConfig, "username", null);
-
-    springDataSourceConfig.setUsername(VALUE);
-    assertEquals(VALUE, getField(springDataSourceConfig, "username"));
+    return arguments.stream();
   }
 
 }

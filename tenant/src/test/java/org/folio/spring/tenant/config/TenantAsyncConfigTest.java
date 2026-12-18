@@ -1,13 +1,17 @@
 package org.folio.spring.tenant.config;
 
+import static org.folio.spring.test.helper.FieldHelper.testGetter;
+import static org.folio.spring.test.helper.FieldHelper.testSetter;
 import static org.folio.spring.test.mock.MockMvcConstant.INT_VALUE;
 import static org.folio.spring.test.mock.MockMvcConstant.VALUE;
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.springframework.test.util.ReflectionTestUtils.getField;
-import static org.springframework.test.util.ReflectionTestUtils.setField;
 
+import java.util.ArrayList;
+import java.util.List;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 
 public class TenantAsyncConfigTest {
 
@@ -15,75 +19,65 @@ public class TenantAsyncConfigTest {
 
   @BeforeEach
   void beforeEach() {
+
     tenantAsyncConfig = new TenantAsyncConfig();
   }
 
-  @Test
-  void getCorePoolSizeWorksTest() {
+  @ParameterizedTest
+  @MethodSource("provideGetters")
+  void gettersWorkTest(String method, String field, Object value) {
 
-    setField(tenantAsyncConfig, "corePoolSize", INT_VALUE);
-
-    assertEquals(INT_VALUE, tenantAsyncConfig.getCorePoolSize());
+    testGetter(tenantAsyncConfig, method, field, value);
   }
 
-  @Test
-  void getMaxPoolSizeWorksTest() {
+  @ParameterizedTest
+  @MethodSource("provideSetters")
+  void settersWorkTest(String method, String field, Object value, Object initial) {
 
-    setField(tenantAsyncConfig, "maxPoolSize", INT_VALUE);
-
-    assertEquals(INT_VALUE, tenantAsyncConfig.getMaxPoolSize());
+    testSetter(tenantAsyncConfig, method, field, value, initial);
   }
 
-  @Test
-  void getQueueCapacityWorksTest() {
+  /**
+   * Provide variables for getters.
+   *
+   * @return
+   *   The arguments array stream with the stream columns as:
+   *     - method:  The method name.
+   *     - field:   The field name.
+   *     - value:   The expected value.
+   */
+  public static Stream<Arguments> provideGetters() {
 
-    setField(tenantAsyncConfig, "queueCapacity", INT_VALUE);
+    final List<Arguments> arguments = new ArrayList<>();
 
-    assertEquals(INT_VALUE, tenantAsyncConfig.getQueueCapacity());
+    arguments.add(Arguments.of("getCorePoolSize",     "corePoolSize",     INT_VALUE));
+    arguments.add(Arguments.of("getMaxPoolSize",      "maxPoolSize",      INT_VALUE));
+    arguments.add(Arguments.of("getQueueCapacity",    "queueCapacity",    INT_VALUE));
+    arguments.add(Arguments.of("getThreadNamePrefix", "threadNamePrefix", VALUE));
+    return arguments.stream();
   }
 
-  @Test
-  void getThreadNamePrefixWorksTest() {
+  /**
+   * Provide variables for setters.
+   *
+   * @return
+   *   The arguments array stream with the stream columns as:
+   *     - method:  The method name.
+   *     - field:   The field name.
+   *     - value:   The expected value.
+   *     - initial: The initial value for cases where NULL is not allowed (integers, for example).
+   */
+  public static Stream<Arguments> provideSetters() {
 
-    setField(tenantAsyncConfig, "threadNamePrefix", VALUE);
+    final List<Arguments> arguments = new ArrayList<>();
+    final Integer integer = -1;
 
-    assertEquals(VALUE, tenantAsyncConfig.getThreadNamePrefix());
-  }
+    arguments.add(Arguments.of("setCorePoolSize",     "corePoolSize",     INT_VALUE, integer));
+    arguments.add(Arguments.of("setMaxPoolSize",      "maxPoolSize",      INT_VALUE, integer));
+    arguments.add(Arguments.of("setQueueCapacity",    "queueCapacity",    INT_VALUE, integer));
+    arguments.add(Arguments.of("setThreadNamePrefix", "threadNamePrefix", VALUE,     null));
 
-  @Test
-  void setCorePoolSizeWorksTest() {
-
-    setField(tenantAsyncConfig, "corePoolSize", -1);
-
-    tenantAsyncConfig.setCorePoolSize(INT_VALUE);
-    assertEquals(INT_VALUE, getField(tenantAsyncConfig, "corePoolSize"));
-  }
-
-  @Test
-  void setMaxPoolSizeWorksTest() {
-
-    setField(tenantAsyncConfig, "maxPoolSize", -1);
-
-    tenantAsyncConfig.setMaxPoolSize(INT_VALUE);
-    assertEquals(INT_VALUE, getField(tenantAsyncConfig, "maxPoolSize"));
-  }
-
-  @Test
-  void setQueueCapacityWorksTest() {
-
-    setField(tenantAsyncConfig, "queueCapacity", -1);
-
-    tenantAsyncConfig.setQueueCapacity(INT_VALUE);
-    assertEquals(INT_VALUE, getField(tenantAsyncConfig, "queueCapacity"));
-  }
-
-  @Test
-  void setThreadNamePrefixWorksTest() {
-
-    setField(tenantAsyncConfig, "threadNamePrefix", null);
-
-    tenantAsyncConfig.setThreadNamePrefix(VALUE);
-    assertEquals(VALUE, getField(tenantAsyncConfig, "threadNamePrefix"));
+    return arguments.stream();
   }
 
 }

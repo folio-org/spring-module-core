@@ -34,6 +34,7 @@ public class HibernateMultiTenantConfigTest {
 
   @BeforeEach
   void beforeEach() {
+
     hibernateMultiTenantConfig = new HibernateMultiTenantConfig();
   }
 

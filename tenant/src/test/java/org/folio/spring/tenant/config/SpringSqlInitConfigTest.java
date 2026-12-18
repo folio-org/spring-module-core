@@ -1,12 +1,16 @@
 package org.folio.spring.tenant.config;
 
+import static org.folio.spring.test.helper.FieldHelper.testGetter;
+import static org.folio.spring.test.helper.FieldHelper.testSetter;
 import static org.folio.spring.test.mock.MockMvcConstant.VALUE;
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.springframework.test.util.ReflectionTestUtils.getField;
-import static org.springframework.test.util.ReflectionTestUtils.setField;
 
+import java.util.ArrayList;
+import java.util.List;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 
 public class SpringSqlInitConfigTest {
 
@@ -14,24 +18,59 @@ public class SpringSqlInitConfigTest {
 
   @BeforeEach
   void beforeEach() {
+
     springSqlInitConfig = new SpringSqlInitConfig();
   }
 
-  @Test
-  void getPlatformWorksTest() {
+  @ParameterizedTest
+  @MethodSource("provideGetters")
+  void gettersWorkTest(String method, String field, Object value) {
 
-    setField(springSqlInitConfig, "platform", VALUE);
-
-    assertEquals(VALUE, springSqlInitConfig.getPlatform());
+    testGetter(springSqlInitConfig, method, field, value);
   }
 
-  @Test
-  void setPlatformWorksTest() {
+  @ParameterizedTest
+  @MethodSource("provideSetters")
+  void settersWorkTest(String method, String field, Object value, Object initial) {
 
-    setField(springSqlInitConfig, "platform", null);
+    testSetter(springSqlInitConfig, method, field, value, initial);
+  }
 
-    springSqlInitConfig.setPlatform(VALUE);
-    assertEquals(VALUE, getField(springSqlInitConfig, "platform"));
+  /**
+   * Provide variables for getters.
+   *
+   * @return
+   *   The arguments array stream with the stream columns as:
+   *     - method:  The method name.
+   *     - field:   The field name.
+   *     - value:   The expected value.
+   */
+  public static Stream<Arguments> provideGetters() {
+
+    final List<Arguments> arguments = new ArrayList<>();
+
+    arguments.add(Arguments.of("getPlatform", "platform", VALUE, null));
+
+    return arguments.stream();
+  }
+
+  /**
+   * Provide variables for setters.
+   *
+   * @return
+   *   The arguments array stream with the stream columns as:
+   *     - method:  The method name.
+   *     - field:   The field name.
+   *     - value:   The expected value.
+   *     - initial: The initial value for cases where NULL is not allowed (integers, for example).
+   */
+  public static Stream<Arguments> provideSetters() {
+
+    final List<Arguments> arguments = new ArrayList<>();
+
+    arguments.add(Arguments.of("setPlatform", "platform", VALUE, null));
+
+    return arguments.stream();
   }
 
 }
