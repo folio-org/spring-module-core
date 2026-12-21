@@ -9,7 +9,7 @@ import java.util.regex.Pattern;
 public class SchemaUtility {
 
   // Allow list of characters prevents SQL injection.
-  private static final Pattern SCHEMA_REGEXP = Pattern.compile("[a-z0-9_]+");
+  private static final Pattern SCHEMA_REGEXP = Pattern.compile("[a-zA-Z0-9_]+");
 
   /**
    * Initializer.

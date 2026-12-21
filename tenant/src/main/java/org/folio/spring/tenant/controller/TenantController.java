@@ -49,6 +49,7 @@ public class TenantController {
     @RequestBody @Validated TenantAttributes attributes,
     @RequestHeader(required = false) String accept
   ) throws SQLException, IOException {
+
     if (unsupportedAccept(accept, MediaType.TEXT_PLAIN)) {
       return ResponseEntity.status(406).build();
     }
@@ -61,6 +62,7 @@ public class TenantController {
   public ResponseEntity<Void> delete(
     @RequestHeader(required = false) String accept
   ) throws SQLException {
+
     if (unsupportedAccept(accept, MediaType.TEXT_PLAIN)) {
       return ResponseEntity.status(406).build();
     }

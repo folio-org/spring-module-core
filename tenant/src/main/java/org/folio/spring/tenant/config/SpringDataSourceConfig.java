@@ -12,13 +12,32 @@ import org.springframework.stereotype.Component;
 @ConfigurationProperties(prefix = "spring.datasource")
 public class SpringDataSourceConfig {
 
+  /**
+   * The spring datasource driver class name.
+   */
   private String driverClassName;
 
+  /**
+   * The spring datasource pass.
+   */
   private String password;
 
+  /**
+   * The spring datasource driver URL.
+   */
   private String url;
 
+  /**
+   * The spring datasource user name.
+   */
   private String username;
+
+  /**
+   * Initializer.
+   */
+  public SpringDataSourceConfig() {
+    // Do nothing.
+  }
 
   /**
    * Get driver class name.

@@ -1,5 +1,6 @@
 package org.folio.spring.tenant.provider;
 
+import static org.folio.spring.test.mock.MockMvcConstant.VALUE;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -15,11 +16,13 @@ import java.sql.Connection;
 import java.sql.SQLException;
 import java.sql.Statement;
 import javax.sql.DataSource;
+import org.folio.spring.tenant.config.JpaPropertiesHibernateConfig;
+import org.folio.spring.tenant.config.SpringSqlInitConfig;
+import org.folio.spring.tenant.config.TenantConfig;
 import org.hibernate.HibernateException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
@@ -33,21 +36,34 @@ public class MultiTenantSchemaConnectionProviderTest {
   private static final SQLException SQL_EXC = new SQLException("failure");
 
   @Mock
+  private Connection connection;
+
+  @Mock
   private DataSource dataSource;
 
-  @InjectMocks
   private MultiTenantSchemaConnectionProvider multiTenantSchemaConnectionProvider;
 
   @Mock
-  private Connection connection;
+  private JpaPropertiesHibernateConfig jpaPropertiesHibernateConfig;
+
+  @Mock
+  private SpringSqlInitConfig springSqlInitConfig;
 
   @Mock
   private Statement statement;
 
+  @Mock
+  private TenantConfig tenantConfig;
+
   @BeforeEach
   void beforeEach() throws SQLException {
-    lenient().when(dataSource.getConnection()).thenReturn(connection);
+
+    multiTenantSchemaConnectionProvider = new MultiTenantSchemaConnectionProvider(dataSource, jpaPropertiesHibernateConfig, springSqlInitConfig, tenantConfig);
+
     lenient().when(connection.createStatement()).thenReturn(statement);
+    lenient().when(dataSource.getConnection()).thenReturn(connection);
+    lenient().when(tenantConfig.getDefaultTenant()).thenReturn(TENANT);
+    lenient().when(jpaPropertiesHibernateConfig.getDefaultSchema()).thenReturn(SCHEMA);
 
     lenient().doNothing().when(connection).close();
     lenient().doNothing().when(statement).close();
@@ -55,6 +71,9 @@ public class MultiTenantSchemaConnectionProviderTest {
 
   @Test
   void testGetAnyConnectionWorks() throws SQLException {
+
+    when(springSqlInitConfig.getPlatform()).thenReturn(MultiTenantSchemaConnectionProvider.POSTGRESQL);
+
     final Connection anyConnection = multiTenantSchemaConnectionProvider.getAnyConnection();
 
     assertEquals(connection, anyConnection);
@@ -64,6 +83,8 @@ public class MultiTenantSchemaConnectionProviderTest {
 
   @Test
   void testGetConnectionWorks() throws SQLException {
+
+    when(springSqlInitConfig.getPlatform()).thenReturn(MultiTenantSchemaConnectionProvider.POSTGRESQL);
     when(statement.execute(any())).thenReturn(Boolean.TRUE);
 
     final Connection getConnection = multiTenantSchemaConnectionProvider.getConnection(TENANT);
@@ -74,8 +95,7 @@ public class MultiTenantSchemaConnectionProviderTest {
   }
 
   @Test
-  void testGetConnectionThrowsOnFailedExecution() throws SQLException {
-    when(statement.execute(any())).thenThrow(SQL_EXC);
+  void testGetConnectionThrowsOnFailedExecution() {
 
     assertThrows(HibernateException.class, () -> {
       multiTenantSchemaConnectionProvider.getConnection(TENANT);
@@ -84,7 +104,6 @@ public class MultiTenantSchemaConnectionProviderTest {
 
   @Test
   void testReleaseConnectionWorks() throws SQLException {
-    when(statement.execute(any())).thenReturn(Boolean.TRUE);
 
     multiTenantSchemaConnectionProvider.releaseConnection(TENANT, connection);
 
@@ -93,9 +112,11 @@ public class MultiTenantSchemaConnectionProviderTest {
 
   @Test
   void testReleaseConnectionThrowsOnFailedExecution() throws SQLException {
+
+    when(springSqlInitConfig.getPlatform()).thenReturn(MultiTenantSchemaConnectionProvider.POSTGRESQL);
     when(statement.execute(any())).thenThrow(SQL_EXC);
 
-    assertThrows(HibernateException.class, () -> {
+    assertThrows(SQLException.class, () -> {
       multiTenantSchemaConnectionProvider.releaseConnection(TENANT, connection);
     });
   }
@@ -116,49 +137,53 @@ public class MultiTenantSchemaConnectionProviderTest {
   }
 
   @Test
-  void testConnectionSelectForH2()
-    throws SQLException, NoSuchMethodException, IllegalAccessException, InvocationTargetException {
+  void testConnectionSelectForH2() throws SQLException, NoSuchMethodException, IllegalAccessException, InvocationTargetException {
 
+    when(springSqlInitConfig.getPlatform()).thenReturn(MultiTenantSchemaConnectionProvider.H2);
     when(statement.execute(any())).thenReturn(Boolean.TRUE);
 
-    final Method method = MultiTenantSchemaConnectionProvider.class.getDeclaredMethod("connectionPlatformSelectSchema", String.class, Connection.class);
+    final Method method = MultiTenantSchemaConnectionProvider.class.getDeclaredMethod("setSearchPathSchema", String.class, Connection.class, String.class);
     method.setAccessible(true);
-    method.invoke(multiTenantSchemaConnectionProvider, TENANT, connection);
+    method.invoke(multiTenantSchemaConnectionProvider, TENANT, connection, SCHEMA);
 
     verify(statement).execute(argThat(sql -> {
-      assertEquals("USE " + SCHEMA, sql);
+      assertEquals("SET SCHEMA " + SCHEMA, sql);
       return true;
     }));
   }
 
   @Test
-  void testConnectionSelectForPostgres()
-    throws SQLException, NoSuchMethodException, IllegalAccessException, InvocationTargetException {
+  void testConnectionSelectForPostgres() throws SQLException, NoSuchMethodException, IllegalAccessException, InvocationTargetException {
 
+    when(springSqlInitConfig.getPlatform()).thenReturn(MultiTenantSchemaConnectionProvider.POSTGRESQL);
     when(statement.execute(any())).thenReturn(Boolean.TRUE);
 
-    final Method method = MultiTenantSchemaConnectionProvider.class.getDeclaredMethod("connectionPlatformSelectSchema", String.class, Connection.class);
+    final Method method = MultiTenantSchemaConnectionProvider.class.getDeclaredMethod("setSearchPathSchema", String.class, Connection.class, String.class);
     method.setAccessible(true);
-    method.invoke(multiTenantSchemaConnectionProvider, TENANT, connection);
+    method.invoke(multiTenantSchemaConnectionProvider, TENANT, connection, SCHEMA);
 
     verify(statement).execute(argThat(sql -> {
-      assertEquals("SET search_path TO " + SCHEMA + ", public", sql);
+      assertEquals("SET search_path TO " + SCHEMA, sql);
       return true;
     }));
   }
 
   @Test
-  void testConnectionSelectThrowsOnUnknownPlatform()
-    throws NoSuchMethodException {
+  void testConnectionSelectThrowsOnUnknownPlatform() throws NoSuchMethodException {
 
-    final Method method = MultiTenantSchemaConnectionProvider.class.getDeclaredMethod("connectionPlatformSelectSchema", String.class, Connection.class);
+    when(springSqlInitConfig.getPlatform()).thenReturn(VALUE);
+
+    final Method method = MultiTenantSchemaConnectionProvider.class.getDeclaredMethod("setSearchPathSchema", String.class, Connection.class, String.class);
     method.setAccessible(true);
 
-    InvocationTargetException exception = assertThrows(InvocationTargetException.class, () -> {
-      method.invoke(multiTenantSchemaConnectionProvider, TENANT, connection);
+    final InvocationTargetException exception = assertThrows(InvocationTargetException.class, () -> {
+      method.invoke(multiTenantSchemaConnectionProvider, TENANT, connection, SCHEMA);
     });
 
-    assertInstanceOf(HibernateException.class, exception.getCause());
+    // The InvocationException is always thrown, so the getCause() must be used to access the actual thrown exception.
+    final Throwable cause = exception.getCause();
+
+    assertInstanceOf(HibernateException.class, cause);
   }
 
 }

@@ -35,25 +35,21 @@ import java.util.stream.Stream;
 import javax.sql.DataSource;
 import org.folio.spring.tenant.interfaces.TenantProvisioner;
 import org.folio.spring.tenant.service.SchemaService;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
-import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.util.MultiValueMap;
 
-@SpringBootTest
-@AutoConfigureMockMvc
 @ExtendWith(MockitoExtension.class)
 class TenantControllerTest {
 
@@ -62,18 +58,31 @@ class TenantControllerTest {
   @Mock
   private DataSource dataSource;
 
-  @Autowired
   private MockMvc mvc;
 
-  @MockitoBean
+  @Mock
   private SchemaService schemaService;
+
+  private TenantController tenantController;
 
   @Mock
   private TenantProvisioner tenantProvisioner;
 
+  @BeforeEach
+  void beforeEach() {
+
+    tenantController = new TenantController(dataSource, schemaService, tenantProvisioner);
+
+    mvc = MockMvcBuilders.standaloneSetup(tenantController)
+      .build();
+  }
+
   @ParameterizedTest
   @MethodSource("provideHeadersBodyStatusForCreate")
-  void createPostWorksTest(HttpHeaders headers, String contentType, String accept, MediaType mediaType, MultiValueMap<String, String> parameters, String body, int status) throws Exception {
+  void createPostWorksTest(
+    HttpHeaders headers, String contentType, String accept, MediaType mediaType, MultiValueMap<String, String> parameters, String body, int status
+  ) throws Exception {
+
     lenient().doNothing().when(schemaService).createTenant(dataSource, tenantProvisioner);
 
     MockHttpServletRequestBuilder request = appendHeaders(post(PATH), headers, contentType, accept);
@@ -91,14 +100,20 @@ class TenantControllerTest {
 
   @ParameterizedTest
   @MethodSource("provideGetPatchPut")
-  void createNonPostFailsTest(Method method, HttpHeaders headers, String contentType, String accept, MediaType mediaType, MultiValueMap<String, String> parameters, String body, int status) throws Exception {
+  void createNonPostFailsTest(
+    Method method, HttpHeaders headers, String contentType, String accept, MediaType mediaType, MultiValueMap<String, String> parameters, String body, int status
+  ) throws Exception {
+
     mvc.perform(invokeRequestBuilder(PATH, method, headers, contentType, accept, parameters, body))
     .andDo(log()).andExpect(status().is(status));
   }
 
   @ParameterizedTest
   @MethodSource("provideHeadersBodyStatusForDelete")
-  void deletePostWorksTest(HttpHeaders headers, String contentType, String accept, MediaType mediaType, MultiValueMap<String, String> parameters, String body, int status) throws Exception {
+  void deletePostWorksTest(
+    HttpHeaders headers, String contentType, String accept, MediaType mediaType, MultiValueMap<String, String> parameters, String body, int status
+  ) throws Exception {
+
     lenient().doNothing().when(schemaService).createTenant(dataSource, tenantProvisioner);
 
     MockHttpServletRequestBuilder request = appendHeaders(delete(PATH), headers, contentType, accept);
@@ -124,18 +139,21 @@ class TenantControllerTest {
    * @throws SecurityException
    */
   private static Stream<Arguments> provideGetPatchPut() throws SecurityException {
-    String[] contentTypes = { APP_STREAM, TEXT_PLAIN, TEXT_OTHER };
-    String[] bodys = { JSON_OBJECT, PLAIN_BODY, TEXT_PLAIN };
-    String[] accepts = { APP_JSON, TEXT_OTHER, TEXT_PLAIN, NULL_STR, TEXT_STAR, STAR };
-    MediaType[] mediaTypes = { MT_APP_JSON, MT_TEXT_PLAIN };
-    Object[] params = { NO_PARAM };
 
-    Stream<Arguments> stream1 = buildArguments2(GET, OKAPI_HEAD_NO_URL, contentTypes, accepts, mediaTypes, params, bodys, 405);
-    Stream<Arguments> stream2 = buildArguments2(PATCH, OKAPI_HEAD_NO_URL, contentTypes, accepts, mediaTypes, params, bodys, 405);
-    Stream<Arguments> stream = Stream.concat(stream1, stream2);
+    final String[] contentTypes = { APP_STREAM, TEXT_PLAIN, TEXT_OTHER };
+    final String[] bodys = { JSON_OBJECT, PLAIN_BODY, TEXT_PLAIN };
+    final String[] accepts = { APP_JSON, TEXT_OTHER, TEXT_PLAIN, NULL_STR, TEXT_STAR, STAR };
+    final MediaType[] mediaTypes = { MT_APP_JSON, MT_TEXT_PLAIN };
+    final Object[] params = { NO_PARAM };
 
-    stream1 = buildArguments2(PUT, OKAPI_HEAD_NO_URL, contentTypes, accepts, mediaTypes, params, bodys, 405);
-    return Stream.concat(stream, stream1);
+    final Stream<Arguments> stream1 = buildArguments2(GET, OKAPI_HEAD_NO_URL, contentTypes, accepts, mediaTypes, params, bodys, 405);
+    final Stream<Arguments> stream2 = buildArguments2(PATCH, OKAPI_HEAD_NO_URL, contentTypes, accepts, mediaTypes, params, bodys, 405);
+    final Stream<Arguments> stream = Stream.concat(stream1, stream2);
+
+    return Stream.concat(
+      stream, 
+      buildArguments2(PUT, OKAPI_HEAD_NO_URL, contentTypes, accepts, mediaTypes, params, bodys, 405)
+    );
   }
 
   /**
@@ -156,7 +174,8 @@ class TenantControllerTest {
    * @throws SecurityException
    */
   private static Stream<Arguments> provideHeadersBodyStatusForCreate() throws SecurityException {
-    Stream<Arguments> stream1 = Stream.of(
+
+    final Stream<Arguments> stream1 = Stream.of(
       Arguments.of(OKAPI_HEAD_NO_URL, APP_JSON, APP_JSON,   MT_TEXT_PLAIN, NO_PARAM, JSON_OBJECT, 406),
       Arguments.of(OKAPI_HEAD_NO_URL, APP_JSON, TEXT_OTHER, MT_TEXT_PLAIN, NO_PARAM, JSON_OBJECT, 406),
       Arguments.of(OKAPI_HEAD_NO_URL, APP_JSON, TEXT_PLAIN, MT_TEXT_PLAIN, NO_PARAM, JSON_OBJECT, 201),
@@ -165,13 +184,14 @@ class TenantControllerTest {
       Arguments.of(OKAPI_HEAD_NO_URL, APP_JSON, STAR,       MT_TEXT_PLAIN, NO_PARAM, JSON_OBJECT, 201)
     );
 
-    String[] contentTypes = { APP_STREAM, TEXT_PLAIN, TEXT_OTHER };
-    String[] bodys = { JSON_OBJECT, PLAIN_BODY, TEXT_PLAIN };
-    String[] accepts = { APP_JSON, TEXT_OTHER, TEXT_PLAIN, NULL_STR, TEXT_STAR, STAR };
-    MediaType[] mediaTypes = { MT_APP_JSON, MT_TEXT_PLAIN };
-    Object[] params = { NO_PARAM };
+    final String[] contentTypes = { APP_STREAM, TEXT_PLAIN, TEXT_OTHER };
+    final String[] bodys = { JSON_OBJECT, PLAIN_BODY, TEXT_PLAIN };
+    final String[] accepts = { APP_JSON, TEXT_OTHER, TEXT_PLAIN, NULL_STR, TEXT_STAR, STAR };
+    final MediaType[] mediaTypes = { MT_APP_JSON, MT_TEXT_PLAIN };
+    final Object[] params = { NO_PARAM };
 
-    Stream<Arguments> stream2 = buildArguments1(OKAPI_HEAD_NO_URL, contentTypes, accepts, mediaTypes, params, bodys, 415);
+    final Stream<Arguments> stream2 = buildArguments1(OKAPI_HEAD_NO_URL, contentTypes, accepts, mediaTypes, params, bodys, 415);
+
     return Stream.concat(stream1, stream2);
   }
 
@@ -193,15 +213,16 @@ class TenantControllerTest {
    * @throws SecurityException
    */
   private static Stream<Arguments> provideHeadersBodyStatusForDelete() throws SecurityException {
-    String[] contentTypes = { APP_STREAM, TEXT_PLAIN, TEXT_OTHER };
-    String[] bodys = { JSON_OBJECT, PLAIN_BODY, TEXT_PLAIN };
-    String[] acceptsInvalid = { APP_JSON, TEXT_OTHER };
-    String[] acceptsValid = { TEXT_PLAIN, NULL_STR, TEXT_STAR, STAR };
-    MediaType[] mediaTypes = { MT_APP_JSON, MT_TEXT_PLAIN };
-    Object[] params = { NO_PARAM };
 
-    Stream<Arguments> stream1 = buildArguments1(OKAPI_HEAD_NO_URL, contentTypes, acceptsInvalid, mediaTypes, params, bodys, 406);
-    Stream<Arguments> stream2 = buildArguments1(OKAPI_HEAD_NO_URL, contentTypes, acceptsValid, mediaTypes, params, bodys, 204);
+    final String[] contentTypes = { APP_STREAM, TEXT_PLAIN, TEXT_OTHER };
+    final String[] bodys = { JSON_OBJECT, PLAIN_BODY, TEXT_PLAIN };
+    final String[] acceptsInvalid = { APP_JSON, TEXT_OTHER };
+    final String[] acceptsValid = { TEXT_PLAIN, NULL_STR, TEXT_STAR, STAR };
+    final MediaType[] mediaTypes = { MT_APP_JSON, MT_TEXT_PLAIN };
+    final Object[] params = { NO_PARAM };
+
+    final Stream<Arguments> stream1 = buildArguments1(OKAPI_HEAD_NO_URL, contentTypes, acceptsInvalid, mediaTypes, params, bodys, 406);
+    final Stream<Arguments> stream2 = buildArguments1(OKAPI_HEAD_NO_URL, contentTypes, acceptsValid, mediaTypes, params, bodys, 204);
 
     return Stream.concat(stream1, stream2);
   }

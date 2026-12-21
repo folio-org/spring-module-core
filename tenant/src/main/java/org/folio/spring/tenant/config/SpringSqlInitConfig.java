@@ -10,7 +10,17 @@ import org.springframework.stereotype.Component;
 @ConfigurationProperties(prefix = "spring.sql.init")
 public class SpringSqlInitConfig {
 
+  /**
+   * The spring sql init platform.
+   */
   private String platform;
+
+  /**
+   * Initializer.
+   */
+  public SpringSqlInitConfig() {
+    // Do nothing.
+  }
 
   /**
    * Get the platform value.

@@ -24,6 +24,13 @@ import org.springframework.orm.jpa.vendor.HibernateJpaVendorAdapter;
 @Configuration
 public class HibernateMultiTenantConfig {
 
+  /**
+   * Initializer.
+   */
+  public HibernateMultiTenantConfig() {
+    // Do nothing.
+  }
+
   @Bean
   JpaVendorAdapter jpaVendorAdapter() {
     return new HibernateJpaVendorAdapter();
@@ -32,10 +39,10 @@ public class HibernateMultiTenantConfig {
   @Bean
   @Primary
   LocalContainerEntityManagerFactoryBean entityManagerFactory(
+    @SuppressWarnings("rawtypes") CurrentTenantIdentifierResolver currentTenantIdentifierResolver,
     DataSource dataSource,
     JpaProperties jpaProperties,
-    @SuppressWarnings("rawtypes") MultiTenantConnectionProvider multiTenantConnectionProvider,
-    @SuppressWarnings("rawtypes") CurrentTenantIdentifierResolver currentTenantIdentifierResolver
+    @SuppressWarnings("rawtypes") MultiTenantConnectionProvider multiTenantConnectionProvider
   ) {
 
     final Map<String, Object> properties = new HashMap<>();
@@ -61,8 +68,8 @@ public class HibernateMultiTenantConfig {
   @Bean
   HibernatePropertiesCustomizer multiTenantCustomizer(
     CurrentTenantIdentifierResolver<?> resolver,
-    MultiTenantConnectionProvider<?> connectionProvider)
-  {
+    MultiTenantConnectionProvider<?> connectionProvider
+  ) {
 
     return hibernateProperties -> {
       hibernateProperties.put(MULTI_TENANT_IDENTIFIER_RESOLVER, resolver);
