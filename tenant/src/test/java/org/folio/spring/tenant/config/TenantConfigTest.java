@@ -52,6 +52,7 @@ public class TenantConfigTest {
     final List<Arguments> arguments = new ArrayList<>();
     final List<String> domainPackages = mockDomainPackages();
     final List<String> schemaScripts = mockSchemaScripts();
+    final List<String> tenantlessPaths = mockTenantlessPaths();
 
     arguments.add(Arguments.of("getDefaultTenant",         "defaultTenant",         VALUE));
     arguments.add(Arguments.of("getDomainPackages",        "domainPackages",        domainPackages));
@@ -60,6 +61,7 @@ public class TenantConfigTest {
     arguments.add(Arguments.of("getInitializeTenants",     "initializeTenants",     TRUE));
     arguments.add(Arguments.of("getRecreateTenants",       "recreateTenants",       TRUE));
     arguments.add(Arguments.of("getSchemaScripts",         "schemaScripts",         schemaScripts));
+    arguments.add(Arguments.of("getTenantlessPaths",       "tenantlessPaths",       tenantlessPaths));
 
     return arguments.stream();
   }
@@ -79,14 +81,16 @@ public class TenantConfigTest {
     final List<Arguments> arguments = new ArrayList<>();
     final List<String> domainPackages = mockDomainPackages();
     final List<String> schemaScripts = mockSchemaScripts();
+    final List<String> tenantlessPaths = mockTenantlessPaths();
 
-    arguments.add(Arguments.of("setDefaultTenant",         "defaultTenant",         VALUE,          null));
-    arguments.add(Arguments.of("setDomainPackages",        "domainPackages",        domainPackages, null));
-    arguments.add(Arguments.of("setHeaderName",            "headerName",            VALUE,          null));
-    arguments.add(Arguments.of("setIgnoreExistingTenants", "ignoreExistingTenants", TRUE,           FALSE));
-    arguments.add(Arguments.of("setInitializeTenants",     "initializeTenants",     TRUE,           FALSE));
-    arguments.add(Arguments.of("setRecreateTenants",       "recreateTenants",       TRUE,           FALSE));
-    arguments.add(Arguments.of("setSchemaScripts",         "schemaScripts",         schemaScripts,  null));
+    arguments.add(Arguments.of("setDefaultTenant",         "defaultTenant",         VALUE,           null));
+    arguments.add(Arguments.of("setDomainPackages",        "domainPackages",        domainPackages,  null));
+    arguments.add(Arguments.of("setHeaderName",            "headerName",            VALUE,           null));
+    arguments.add(Arguments.of("setIgnoreExistingTenants", "ignoreExistingTenants", TRUE,            FALSE));
+    arguments.add(Arguments.of("setInitializeTenants",     "initializeTenants",     TRUE,            FALSE));
+    arguments.add(Arguments.of("setRecreateTenants",       "recreateTenants",       TRUE,            FALSE));
+    arguments.add(Arguments.of("setSchemaScripts",         "schemaScripts",         schemaScripts,   null));
+    arguments.add(Arguments.of("setTenantlessPaths",       "tenantlessPaths",       tenantlessPaths, null));
 
     return arguments.stream();
   }
@@ -117,6 +121,20 @@ public class TenantConfigTest {
     schemaScripts.add(VALUE);
 
     return schemaScripts;
+  }
+
+  /**
+   * Get the mocked tenantless paths.
+   *
+   * @return The mocked data.
+   */
+  private static List<String> mockTenantlessPaths() {
+
+    final List<String> tenantlessPaths = new ArrayList<>();
+
+    tenantlessPaths.add(VALUE);
+
+    return tenantlessPaths;
   }
 
 }
