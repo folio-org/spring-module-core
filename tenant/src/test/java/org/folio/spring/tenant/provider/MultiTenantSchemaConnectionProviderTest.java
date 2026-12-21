@@ -84,6 +84,7 @@ public class MultiTenantSchemaConnectionProviderTest {
   @Test
   void testGetConnectionWorks() throws SQLException {
 
+    when(springSqlInitConfig.getPlatform()).thenReturn(MultiTenantSchemaConnectionProvider.POSTGRESQL);
     when(statement.execute(any())).thenReturn(Boolean.TRUE);
 
     final Connection getConnection = multiTenantSchemaConnectionProvider.getConnection(TENANT);
@@ -112,9 +113,10 @@ public class MultiTenantSchemaConnectionProviderTest {
   @Test
   void testReleaseConnectionThrowsOnFailedExecution() throws SQLException {
 
+    when(springSqlInitConfig.getPlatform()).thenReturn(MultiTenantSchemaConnectionProvider.POSTGRESQL);
     when(statement.execute(any())).thenThrow(SQL_EXC);
 
-    assertThrows(HibernateException.class, () -> {
+    assertThrows(SQLException.class, () -> {
       multiTenantSchemaConnectionProvider.releaseConnection(TENANT, connection);
     });
   }
@@ -145,7 +147,7 @@ public class MultiTenantSchemaConnectionProviderTest {
     method.invoke(multiTenantSchemaConnectionProvider, TENANT, connection, SCHEMA);
 
     verify(statement).execute(argThat(sql -> {
-      assertEquals("USE " + SCHEMA, sql);
+      assertEquals("SET SCHEMA " + SCHEMA, sql);
       return true;
     }));
   }
@@ -161,7 +163,7 @@ public class MultiTenantSchemaConnectionProviderTest {
     method.invoke(multiTenantSchemaConnectionProvider, TENANT, connection, SCHEMA);
 
     verify(statement).execute(argThat(sql -> {
-      assertEquals("SET search_path TO " + SCHEMA + ", public", sql);
+      assertEquals("SET search_path TO " + SCHEMA, sql);
       return true;
     }));
   }
@@ -174,11 +176,14 @@ public class MultiTenantSchemaConnectionProviderTest {
     final Method method = MultiTenantSchemaConnectionProvider.class.getDeclaredMethod("setSearchPathSchema", String.class, Connection.class, String.class);
     method.setAccessible(true);
 
-    InvocationTargetException exception = assertThrows(InvocationTargetException.class, () -> {
+    final InvocationTargetException exception = assertThrows(InvocationTargetException.class, () -> {
       method.invoke(multiTenantSchemaConnectionProvider, TENANT, connection, SCHEMA);
     });
 
-    assertInstanceOf(HibernateException.class, exception.getCause());
+    // The InvocationException is always thrown, so the getCause() must be used to access the actual thrown exception.
+    final Throwable cause = exception.getCause();
+
+    assertInstanceOf(HibernateException.class, cause);
   }
 
 }

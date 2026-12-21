@@ -1,7 +1,6 @@
 package org.folio.spring.tenant.hibernate;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mockStatic;
@@ -10,7 +9,6 @@ import static org.mockito.quality.Strictness.LENIENT;
 
 import jakarta.servlet.http.HttpServletRequest;
 import org.folio.spring.tenant.config.TenantConfig;
-import org.folio.spring.tenant.exception.NoTenantHeaderException;
 import org.folio.spring.tenant.resolver.TenantIdentifierResolver;
 import org.folio.spring.tenant.storage.ThreadLocalStorage;
 import org.junit.jupiter.api.AfterEach;
@@ -33,8 +31,6 @@ public class HibernateTenantIdentifierResolverTest {
 
   private static final String TENANT_HEADER_NAME = "X-Okapi-Tenant";
 
-  private MockedStatic<ThreadLocalStorage> threadLocalStorage;
-
   private MockedStatic<RequestContextHolder> requestContextHolder;
 
   @Mock
@@ -51,7 +47,6 @@ public class HibernateTenantIdentifierResolverTest {
 
   @BeforeEach
   void beforeEach() {
-    threadLocalStorage = mockStatic(ThreadLocalStorage.class, withSettings().strictness(LENIENT));
     requestContextHolder = mockStatic(RequestContextHolder.class, withSettings().strictness(LENIENT));
 
     lenient().when(tenantConfig.getHeaderName()).thenReturn(TENANT_HEADER_NAME);
@@ -60,7 +55,6 @@ public class HibernateTenantIdentifierResolverTest {
 
   @AfterEach
   void afterEach() {
-    threadLocalStorage.close();
     requestContextHolder.close();
   }
 
@@ -68,7 +62,8 @@ public class HibernateTenantIdentifierResolverTest {
   void testResolveWorksWithValidRequest() {
     requestContextHolder.when(RequestContextHolder::getRequestAttributes).thenReturn(servletRequestAttributes);
     lenient().when(servletRequestAttributes.getRequest()).thenReturn(httpServletRequest);
-    lenient().when(httpServletRequest.getHeader(eq(TENANT_HEADER_NAME))).thenReturn(TENANT);
+
+    ThreadLocalStorage.setTenant(TENANT);
 
     final String tenant = tenantIdentifierResolver.resolveCurrentTenantIdentifier();
 
@@ -80,7 +75,7 @@ public class HibernateTenantIdentifierResolverTest {
     requestContextHolder.when(RequestContextHolder::getRequestAttributes).thenReturn(servletRequestAttributes);
     lenient().when(servletRequestAttributes.getRequest()).thenReturn(null);
 
-    threadLocalStorage.when(ThreadLocalStorage::getTenant).thenReturn(TENANT);
+    ThreadLocalStorage.setTenant(TENANT);
 
     final String tenant = tenantIdentifierResolver.resolveCurrentTenantIdentifier();
 
@@ -92,7 +87,7 @@ public class HibernateTenantIdentifierResolverTest {
     requestContextHolder.when(RequestContextHolder::getRequestAttributes).thenReturn(servletRequestAttributes);
     lenient().when(servletRequestAttributes.getRequest()).thenReturn(null);
 
-    threadLocalStorage.when(ThreadLocalStorage::getTenant).thenReturn(null);
+    ThreadLocalStorage.setTenant(null);
 
     final String tenant = tenantIdentifierResolver.resolveCurrentTenantIdentifier();
 
@@ -103,7 +98,7 @@ public class HibernateTenantIdentifierResolverTest {
   void testResolveWorksWithInvalidRequestAttributesAndValidStorage() {
     requestContextHolder.when(RequestContextHolder::getRequestAttributes).thenReturn(null);
 
-    threadLocalStorage.when(ThreadLocalStorage::getTenant).thenReturn(TENANT);
+    ThreadLocalStorage.setTenant(TENANT);
 
     final String tenant = tenantIdentifierResolver.resolveCurrentTenantIdentifier();
 
