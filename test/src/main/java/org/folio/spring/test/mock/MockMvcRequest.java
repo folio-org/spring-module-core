@@ -3,8 +3,9 @@ package org.folio.spring.test.mock;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.net.URI;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.stream.Stream;
-import java.util.stream.Stream.Builder;
 import org.junit.jupiter.params.provider.Arguments;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
@@ -21,6 +22,7 @@ public class MockMvcRequest {
    * Private initializer as per java:S1118.
    */
   private MockMvcRequest() {
+    // Do nothing.
   }
 
   /**
@@ -169,7 +171,10 @@ public class MockMvcRequest {
    *
    * @return The potentially updated mock request builder.
    */
-  public static MockHttpServletRequestBuilder appendParameters(MockHttpServletRequestBuilder request, MultiValueMap<String, String> parameters) {
+  public static MockHttpServletRequestBuilder appendParameters(
+    MockHttpServletRequestBuilder request, MultiValueMap<String, String> parameters
+  ) {
+
     if (parameters == null) {
       return request;
     }
@@ -185,7 +190,10 @@ public class MockMvcRequest {
    *
    * @return The potentially updated mock request builder.
    */
-  public static MockMultipartHttpServletRequestBuilder appendParametersMultipart(MockMultipartHttpServletRequestBuilder request, MultiValueMap<String, String> parameters) {
+  public static MockMultipartHttpServletRequestBuilder appendParametersMultipart(
+    MockMultipartHttpServletRequestBuilder request, MultiValueMap<String, String> parameters
+  ) {
+
     if (parameters == null) {
       return request;
     }
@@ -206,20 +214,23 @@ public class MockMvcRequest {
    *
    * @return The stream of arguments.
    */
-  public static Stream<Arguments> buildArguments1(HttpHeaders headers, String[] contentTypes, String[] accepts, MediaType[] mediaTypes, Object[] params, String[] bodys, int status) {
-    Builder<Arguments> stream = Stream.builder();
+  public static Stream<Arguments> buildArguments1(
+    HttpHeaders headers, String[] contentTypes, String[] accepts, MediaType[] mediaTypes, Object[] params, String[] bodys, int status
+  ) {
+
+    final List<Arguments> arguments = new ArrayList<>();
 
     for (int i = 0; i < contentTypes.length; i++) {
       for (String accept : accepts) {
         for (MediaType mediaType : mediaTypes) {
           for (Object param : params) {
-            stream.add(Arguments.of(headers, contentTypes[i], accept, mediaType, param, bodys[i], status));
+            arguments.add(Arguments.of(headers, contentTypes[i], accept, mediaType, param, bodys[i], status));
           }
         }
       }
     }
 
-    return stream.build();
+    return arguments.stream();
   }
 
   /**
@@ -236,20 +247,23 @@ public class MockMvcRequest {
    *
    * @return The stream of arguments.
    */
-  public static Stream<Arguments> buildArguments2(Method method, HttpHeaders headers, String[] contentTypes, String[] accepts, MediaType[] mediaTypes, Object[] params, String[] bodys, int status) {
-    Builder<Arguments> stream = Stream.builder();
+  public static Stream<Arguments> buildArguments2(
+    Method method, HttpHeaders headers, String[] contentTypes, String[] accepts, MediaType[] mediaTypes, Object[] params, String[] bodys, int status
+  ) {
+
+    final List<Arguments> arguments = new ArrayList<>();
 
     for (int i = 0; i < contentTypes.length; i++) {
       for (String accept : accepts) {
         for (MediaType mediaType : mediaTypes) {
           for (Object param : params) {
-            stream.add(Arguments.of(method, headers, contentTypes[i], accept, mediaType, param, bodys[i], status));
+            arguments.add(Arguments.of(method, headers, contentTypes[i], accept, mediaType, param, bodys[i], status));
           }
         }
       }
     }
 
-    return stream.build();
+    return arguments.stream();
   }
 
 }

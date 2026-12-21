@@ -15,12 +15,14 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import java.io.IOException;
 import java.sql.SQLException;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
 import org.folio.spring.tenant.controller.TenantController;
 import org.folio.spring.tenant.exception.TenantAlreadyExistsException;
-import org.folio.spring.tenant.exception.TenantDoesNotExistsException;
+import org.folio.spring.tenant.exception.TenantDoesNotExistException;
 import org.hibernate.HibernateException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -29,25 +31,18 @@ import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
-@SpringBootTest
-@AutoConfigureMockMvc
 @ExtendWith(MockitoExtension.class)
 class TenantControllerAdviceTest {
 
   private static final String PATH = "/_/tenant";
 
-  @Autowired
-  private TenantControllerAdvice tenantControllerAdvice;
+  private final TenantControllerAdvice tenantControllerAdvice = new TenantControllerAdvice();
 
-  @Autowired
   @Mock
   private TenantController tenantController;
 
@@ -55,6 +50,7 @@ class TenantControllerAdviceTest {
 
   @BeforeEach
   void beforeEach() {
+
     mvc = MockMvcBuilders.standaloneSetup(tenantController)
       .setControllerAdvice(tenantControllerAdvice)
       .build();
@@ -65,13 +61,13 @@ class TenantControllerAdviceTest {
   void exceptionsThrownTest(Exception exception, String simpleName, int status) throws Exception {
     when(tenantController.create(any(), anyString())).thenThrow(exception);
 
-    MockHttpServletRequestBuilder request = appendHeaders(post(PATH), OKAPI_HEAD, APP_JSON, APP_JSON);
+    final MockHttpServletRequestBuilder request = appendHeaders(post(PATH), OKAPI_HEAD, APP_JSON, APP_JSON);
 
-    MvcResult result = mvc.perform(appendBody(request, JSON_OBJECT))
+    final MvcResult result = mvc.perform(appendBody(request, JSON_OBJECT))
       .andDo(log()).andExpect(status().is(status)).andReturn();
 
-    Pattern pattern = Pattern.compile("\"type\":\"" + simpleName + "\"");
-    Matcher matcher = pattern.matcher(result.getResponse().getContentAsString());
+    final Pattern pattern = Pattern.compile("\"type\":\"" + simpleName + "\"");
+    final Matcher matcher = pattern.matcher(result.getResponse().getContentAsString());
     assertTrue(matcher.find());
   }
 
@@ -85,15 +81,17 @@ class TenantControllerAdviceTest {
    *     - int status (response HTTP status code for the exception).
    *
    * @throws SecurityException
-   * @throws NoSuchMethodException
    */
-  private static Stream<Arguments> provideExceptionsToMatch() throws NoSuchMethodException, SecurityException {
-    return Stream.of(
-      Arguments.of(new SQLException(),                   SQLException.class.getSimpleName(),                 500),
-      Arguments.of(new IOException(),                    IOException.class.getSimpleName(),                  500),
-      Arguments.of(new HibernateException(""),           HibernateException.class.getSimpleName(),           500),
-      Arguments.of(new TenantAlreadyExistsException(""), TenantAlreadyExistsException.class.getSimpleName(), 204),
-      Arguments.of(new TenantDoesNotExistsException(""), TenantDoesNotExistsException.class.getSimpleName(), 400)
-    );
+  private static Stream<Arguments> provideExceptionsToMatch() throws SecurityException {
+
+    final List<Arguments> arguments = new ArrayList<>();
+
+    arguments.add(Arguments.of(new SQLException(),                   SQLException.class.getSimpleName(),                 500));
+    arguments.add(Arguments.of(new IOException(),                    IOException.class.getSimpleName(),                  500));
+    arguments.add(Arguments.of(new HibernateException(""),           HibernateException.class.getSimpleName(),           500));
+    arguments.add(Arguments.of(new TenantAlreadyExistsException(""), TenantAlreadyExistsException.class.getSimpleName(), 204));
+    arguments.add(Arguments.of(new TenantDoesNotExistException(""),  TenantDoesNotExistException.class.getSimpleName(),  400));
+
+    return arguments.stream();
   }
 }

@@ -10,6 +10,13 @@ import org.springframework.context.annotation.Configuration;
 public class FolioSpringSupportConfig {
 
   /**
+   * Initializer.
+   */
+  public FolioSpringSupportConfig() {
+    // Do nothing.
+  }
+
+  /**
    * Stub out the folioTenantControiller to prevent auto-loading by folio-spring-support.
    *
    * @return A stubbed out object.

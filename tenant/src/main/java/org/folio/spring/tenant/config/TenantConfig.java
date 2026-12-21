@@ -17,24 +17,64 @@ public class TenantConfig implements Serializable {
 
   private static final long serialVersionUID = -4623270335202728322L;
 
-  private String defaultTenant = PUBLIC_SCHEMA;
-
-  private List<String> domainPackages = new ArrayList<>();
-
-  private String headerName = "X-Okapi-Tenant";
+  /**
+   * The tenant default tenant.
+   */
+  private String defaultTenant;
 
   /**
-   * If a tenant schema already exists, then do not throw an error about it existing already.
+   * The tenant domain packages list.
    */
-  private boolean ignoreExistingTenants = false;
+  private List<String> domainPackages;
 
-  private boolean initializeTenants = false;
+  /**
+   * The tenant header name.
+   */
+  private String headerName;
 
-  private boolean recreateTenants = false;
+  /**
+   * The tenant ignore existing tenants.
+   */
+  private boolean ignoreExistingTenants;
 
-  private List<String> schemaScripts = new ArrayList<>();
+  /**
+   * The tenant initialize tenants.
+   */
+  private boolean initializeTenants;
 
-  private List<String> tenantlessPaths = new ArrayList<>();
+  /**
+   * The tenant recreate tenants.
+   */
+  private boolean recreateTenants;
+
+  /**
+   * The tenant schema scripts list.
+   */
+  private List<String> schemaScripts;
+
+  /**
+   * The tenant tenantless paths list.
+   */
+  private List<String> tenantlessPaths;
+
+  /**
+   * Initializer.
+   */
+  public TenantConfig() {
+
+    defaultTenant = PUBLIC_SCHEMA;
+
+    domainPackages = new ArrayList<>();
+
+    headerName = "X-Okapi-Tenant";
+
+    ignoreExistingTenants = false;
+    initializeTenants = false;
+    recreateTenants = false;
+
+    schemaScripts = new ArrayList<>();
+    tenantlessPaths = new ArrayList<>();
+  }
 
   /**
    * Get the defaultTenant.
